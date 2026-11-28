@@ -40,17 +40,16 @@
   (let [{:keys [method params id]} request
         opts (request-opts)
         manifest-data (manifest/manifest-data extension-context)]
-    (js/Promise.resolve
-     (case method
-       "tools/call"
-       (let [tool-name (:name params)
-             args (:arguments params)
-             allowed (manifest/tool-call-allowed? manifest-data tool-name {:settings (:settings opts)})]
-         (cond
-           (= :disabled allowed) (responses/error-response id -32601 "Unknown tool")
-           :else (-> (p/let [lm-result (call-tool-impl+ tool-name args)]
-                       (responses/success-response id (lm-result->mcp-result lm-result)))
-                     (p/catch (fn [e]
-                                (responses/success-response id {:content [{:type "text" :text (.-message e)}]
-                                                                :isError true}))))))
-       (mcp-requests/handle-manifest-request manifest-data request opts)))))
+    (case method
+      "tools/call"
+      (let [tool-name (:name params)
+            args (:arguments params)
+            allowed (manifest/tool-call-allowed? manifest-data tool-name {:settings (:settings opts)})]
+        (cond
+          (= :disabled allowed) (responses/error-response id -32601 "Unknown tool")
+          :else (-> (p/let [lm-result (call-tool-impl+ tool-name args)]
+                      (responses/success-response id (lm-result->mcp-result lm-result)))
+                    (p/catch (fn [e]
+                               (responses/success-response id {:content [{:type "text" :text (.-message e)}]
+                                                               :isError true}))))))
+      (mcp-requests/handle-manifest-request manifest-data request opts))))
