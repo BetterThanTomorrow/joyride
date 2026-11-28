@@ -8,6 +8,10 @@
   {:doc "Watch the extension with shadow-cljs"
    :task (shell "npx shadow-cljs watch extension")}
 
+  lint
+  {:doc "Lint src and test, and check the lint fixtures"
+   :task (shell "clojure -M:lint")}
+
   package-pre-release
   {:doc "Usage: bb package-pre-release [<slug>] [--dry]"
    :task (t/package-pre-release!

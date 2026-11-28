@@ -138,6 +138,28 @@ jobs:
           name: Compile and run unit tests
           command: npx shadow-cljs compile :test-compile && node out/extension-tests.js
 
+  lint:
+    docker:
+      - image: cimg/clojure:1.12.0-openjdk-21.0-node
+    working_directory: ~/joyride
+    steps:
+      - attach_workspace:
+          at: /tmp
+      - run:
+          name: Restore build
+          command: rmdir ~/joyride && cp -r /tmp/build ~/joyride
+      - restore_cache:
+          name: Restore lint dependencies
+          key: lint-{{ checksum "deps.edn" }}
+      - run:
+          name: Lint src and test, and check the lint fixtures
+          command: clojure -M:lint
+      - save_cache:
+          name: Save lint dependencies
+          key: lint-{{ checksum "deps.edn" }}
+          paths:
+            - ~/.m2
+
   test-integration-fs:
     docker:
       - image: cimg/clojure:1.11-browsers
@@ -329,6 +351,9 @@ workflows:
       - test-cljslib:
           requires:
             - build
+      - lint:
+          requires:
+            - checkout
       - test-integration-fs:
           requires:
             - build
