@@ -2,7 +2,6 @@
   (:require
    ["vscode" :as vscode]
    [joyride.lm.evaluation :as evaluation]
-   [promesa.core :as p]
    [vscode-mcp.manifest :as manifest]
    [vscode-mcp.requests :as mcp-requests]
    [vscode-mcp.responses :as responses]))
@@ -35,7 +34,17 @@
    :initialize-opts {:base-text "Joyride MCP server provides access to VS Code Extension API via the Small Clojure Interpreter (SCI)."
                      :settings (get-settings)}})
 
-(defn handle-request+
+(defn- ^:async call-tool-response+
+  "Calls the tool `tool-name` with `args`, and resolves to the response for request `id`, a failure included."
+  [id tool-name args]
+  (try
+    (let [lm-result (await (call-tool-impl+ tool-name args))]
+      (responses/success-response id (lm-result->mcp-result lm-result)))
+    (catch :default e
+      (responses/success-response id {:content [{:type "text" :text (.-message e)}]
+                                      :isError true}))))
+
+(defn ^:async handle-request+
   [{:keys [extension-context]} request]
   (let [{:keys [method params id]} request
         opts (request-opts)
@@ -47,9 +56,5 @@
             allowed (manifest/tool-call-allowed? manifest-data tool-name {:settings (:settings opts)})]
         (cond
           (= :disabled allowed) (responses/error-response id -32601 "Unknown tool")
-          :else (-> (p/let [lm-result (call-tool-impl+ tool-name args)]
-                      (responses/success-response id (lm-result->mcp-result lm-result)))
-                    (p/catch (fn [e]
-                               (responses/success-response id {:content [{:type "text" :text (.-message e)}]
-                                                               :isError true}))))))
-      (mcp-requests/handle-manifest-request manifest-data request opts))))
+          :else (await (call-tool-response+ id tool-name args))))
+      (await (mcp-requests/handle-manifest-request manifest-data request opts)))))

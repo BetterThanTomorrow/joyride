@@ -7,7 +7,6 @@
    [joyride.mcp.registry :as registry]
    [joyride.mcp.requests :as requests]
    [joyride.when-contexts :as when-contexts]
-   [promesa.core :as p]
    [vscode-mcp.core :as vscode-mcp]
    [vscode-mcp.cursor :as vscode-mcp-cursor]))
 
@@ -77,8 +76,8 @@
 (defn start!+ [^js context]
   (vscode-mcp/start!+ (build-lifecycle-config context)))
 
-(defn register-with-cursor!+ [^js context]
-  (p/let [server-state (vscode-mcp/register-with-cursor!+ (build-lifecycle-config context))]
+(defn ^:async register-with-cursor!+ [^js context]
+  (let [server-state (await (vscode-mcp/register-with-cursor!+ (build-lifecycle-config context)))]
     (when-let [registration-error (:lifecycle/registration-error server-state)]
       (-> (vscode/window.showInformationMessage (register-failure-message registration-error))
           (.catch (fn [e]
