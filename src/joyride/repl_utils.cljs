@@ -54,18 +54,18 @@
                                               (when-not (var? resolved#)
                                                 resolved#))))]
     (when resolved
-      (when-let [[prefix imported] (if name-part
-                                     (let [ends-with-dot? (str/ends-with? name-part ".")
-                                           fields (str/split name-part #"\.")
-                                           fields (if ends-with-dot?
-                                                    fields
-                                                    (butlast fields))]
-                                       [(str query-ns "/" (when (seq fields)
-                                                            (let [joined (str/join "." fields)]
-                                                              (str joined "."))))
-                                        (apply gobject/getValueByKeys resolved
-                                               fields)])
-                                     [(str query-ns "/") resolved])]
+      (let [[prefix imported] (if name-part
+                                (let [ends-with-dot? (str/ends-with? name-part ".")
+                                      fields (str/split name-part #"\.")
+                                      fields (if ends-with-dot?
+                                               fields
+                                               (butlast fields))]
+                                  [(str query-ns "/" (when (seq fields)
+                                                       (let [joined (str/join "." fields)]
+                                                         (str joined "."))))
+                                   (apply gobject/getValueByKeys resolved
+                                          fields)])
+                                [(str query-ns "/") resolved])]
         (instance-completions imported prefix)))))
 
 (defn handle-complete* [{ns-str :ns

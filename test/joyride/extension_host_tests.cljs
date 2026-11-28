@@ -89,6 +89,7 @@
         (.catch (fn [e] (is (nil? e) "The evaluations settle")))
         (.finally done))))
 
+#_{:clj-kondo/ignore [:private-call]}
 (defn- terminal-lines+
   "Evaluates each of `codes` with `joyride.sci/eval-string` and resolves to the lines it appends to Joyride Output, without colors."
   [codes]

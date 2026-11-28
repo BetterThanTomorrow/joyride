@@ -78,11 +78,6 @@
   []
   (= (current-theme-kind) vscode/ColorThemeKind.Light))
 
-(defn- dark-theme?
-  "Check if current theme is dark"
-  []
-  (= (current-theme-kind) vscode/ColorThemeKind.Dark))
-
 (defn- high-contrast-theme?
   "Check if current theme is high contrast"
   []

@@ -3,7 +3,6 @@
    ["fdir" :refer [fdir]]
    ["path" :as path]
    ["vscode" :as vscode]
-   [clojure.pprint :as pprint]
    [clojure.string :as str]
    [joyride.config :as config]
    [joyride.db :as db]

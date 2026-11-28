@@ -134,7 +134,7 @@
       "A value whose message is a number prints")
   (is (= "#js {:message #js {}}" (printing/error-message #js {:message #js {}}))
       "A value whose message is an object prints")
-  (is (= "#js {:message 42}" (printing/error-message (ex-info 42 {} #js {:message 42})))
+  (is (= "#js {:message 42}" (printing/error-message #_{:clj-kondo/ignore [:type-mismatch]} (ex-info 42 {} #js {:message 42})))
       "An error whose message is a number gives its cause"))
 
 (defn- pprint-str [x]

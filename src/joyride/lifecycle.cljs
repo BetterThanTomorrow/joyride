@@ -34,6 +34,6 @@
       (p/then (fn [exists?]
                 (if exists?
                   (do
-                    (output/append-line-other-out! (str ".  Running..."))
+                    (output/append-line-other-out! ".  Running...")
                     (run-fn script))
                   (output/append-line-other-out! (str ".  No " label " script present")))))))

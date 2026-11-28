@@ -149,6 +149,7 @@
         (sci/with-bindings {sci/file absolute-path}
           (:val (sci/eval-string+ (store/get-ctx) source)))))))
 
+#_{:clj-kondo/ignore [:deprecated-var]}
 (def joyride-core
   {'*file* sci/file
    'extension-context (sci/copy-var db/extension-context core-ns)
