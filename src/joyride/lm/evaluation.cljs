@@ -8,7 +8,6 @@
    [joyride.repl-utils :as repl-utils]
    [joyride.sci :as joyride-sci]
    [joyride.who-tracking :as who-tracking]
-   [promesa.core :as p]
    [sci.core :as sci]
    [sci.ctx-store :as store]))
 
@@ -243,7 +242,7 @@
                             (core/confirmation-message->markdown confirmation-data))}})
       (throw (js/Error. (:error validation))))))
 
-(defn invoke-tool+
+(defn ^:async invoke-tool+
   "Execute ClojureScript code with enhanced error handling"
   [options token]
   (let [input-data (core/extract-input-data ^js (.-input options))
@@ -254,13 +253,13 @@
                                                    :stdout ""
                                                    :stderr ""})
             error-markdown (core/error-message->markdown error-data)]
-        (js/Promise.resolve (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)])))
+        (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)]))
       (try
         ;; Check for cancellation
         (when (.-isCancellationRequested ^js token)
           (throw (js/Error. "Operation was cancelled")))
 
-        (p/let [result (execute-code+ input-data)]
+        (let [result (await (execute-code+ input-data))]
           (if (:error result)
             (let [error-data (core/format-error-message (merge {:code (:code input-data)}
                                                                result))]
@@ -278,7 +277,7 @@
                                                        :stdout ""
                                                        :stderr ""})
                 error-markdown (core/error-message->markdown error-data)]
-            (js/Promise.resolve (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)]))))))))
+            (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)])))))))
 
 (defn create-joyride-tool
   "Create the Joyride Language Model Tool implementation"
