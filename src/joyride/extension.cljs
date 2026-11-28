@@ -16,57 +16,54 @@
    [joyride.utils :refer [jsify]]
    [joyride.vscode-utils :as utils :refer [info]]
    [joyride.when-contexts :as when-contexts]
-   [joyride.who-tracking :as who-tracking]
-   [promesa.core :as p]))
+   [joyride.who-tracking :as who-tracking]))
 
 (defn- register-command! [^js context command-id var]
   (let [disposable (vscode/commands.registerCommand command-id var)]
     (swap! db/!app-db update :disposables conj disposable)
     (.push (.-subscriptions context) disposable)))
 
-(defn- clear-disposables!+ []
-  (-> (p/run! (fn [^js disposable]
-                (.dispose disposable))
-              (:disposables @db/!app-db))
-      (.then (fn []
-               (swap! db/!app-db assoc :disposables [])))))
+(defn- ^:async clear-disposables!+ []
+  (doseq [^js disposable (:disposables @db/!app-db)]
+    (await (.dispose disposable)))
+  (swap! db/!app-db assoc :disposables []))
 
-(defn run-code+
+(defn ^:async run-code+
   ([]
-   (p/let [input (vscode/window.showInputBox #js {:title "Run Code"
-                                                  :placeHolder "(inc 41)"
-                                                  :prompt "Enter some code to be evaluated"
-                                                  :ignoreFocusOut true})]
+   (let [input (await (vscode/window.showInputBox #js {:title "Run Code"
+                                                       :placeHolder "(inc 41)"
+                                                       :prompt "Enter some code to be evaluated"
+                                                       :ignoreFocusOut true}))]
      (when input
-       (run-code+ input))))
+       (await (run-code+ input)))))
   ([code]
    (who-tracking/record-evaluation! "joyride-user")
    (let [{:evaluation/keys [context end!]} (output/start-evaluation! code
                                                                      {:output/who "joyride-user"
                                                                       :output/ns (str @jsci/!last-ns)})]
-     (-> (js/Promise. (fn [resolve]
-                        (resolve (jsci/eval-string code @jsci/!last-ns context))))
-         (.finally end!)
-         (.catch (fn [e]
-                   (output/reveal!)
-                   (throw (js/Error. e))))))))
+     (try
+       (try
+         (await (jsci/eval-string code @jsci/!last-ns context))
+         (finally
+           (end!)))
+       (catch :default e
+         (output/reveal!)
+         (throw (js/Error. e)))))))
 
-(defn evaluate-selection+
+(defn ^:async evaluate-selection+
   "Evaluates the selection by first copying it to the clipboard and reading it from there.
    Restores the original clipboard content after reading it from the clipboard.
    The reason to do it like this is that it will work regardless of where text is selected.
    Also in Markdown previews or terminal, or QuickPick prompts, or anywhere."
   []
-  (p/do
-    (p/delay 200)
-    ; We use native JS promises for clipboard reading to avoid stack overflow issues
-    ; https://github.com/BetterThanTomorrow/joyride/issues/218
-    (p/let [before-clipboard (.then (vscode/env.clipboard.readText) identity)
-            _ (vscode/commands.executeCommand "editor.action.clipboardCopyAction")
-            selection (.then (vscode/env.clipboard.readText) identity)
-            _ (vscode/env.clipboard.writeText before-clipboard)]
-      (when (not= selection before-clipboard)
-        (run-code+ selection)))))
+  (await (js/Promise. (fn [resolve]
+                        (js/setTimeout resolve 200))))
+  (let [before-clipboard (await (vscode/env.clipboard.readText))
+        _ (await (vscode/commands.executeCommand "editor.action.clipboardCopyAction"))
+        selection (await (vscode/env.clipboard.readText))
+        _ (await (vscode/env.clipboard.writeText before-clipboard))]
+    (when (not= selection before-clipboard)
+      (await (run-code+ selection)))))
 
 (defn reveal-output-terminal
   "Reveals where Joyride's output went, without taking focus."
@@ -104,6 +101,24 @@
   (register-command! extension-context "joyride.registerMcpServerWithCursor" (fn [] (mcp-server/register-with-cursor!+ extension-context)))
   (register-command! extension-context "joyride.disableNReplMessageLogging" #'nrepl/disable-message-logging!))
 
+(defn- ^:async run-init-chain+
+  "Creates the user project content, runs the user activate script, then the workspace activate script,
+   then prints the ready line. Clears `:joyride/starting?` when done, also on failure."
+  []
+  (try
+    (try
+      (await (content-utils/maybe-create-user-project+))
+      (catch :default e
+        (js/console.error "Joyride: Error while creating user project content" e)))
+    (await (life-cycle/maybe-run-init-script+ #(scripts-handler/run-user-script+ % "joyride")
+                                              (:user (life-cycle/init-scripts))))
+    (when vscode/workspace.rootPath
+      (await (life-cycle/maybe-run-init-script+ #(scripts-handler/run-workspace-script+ % "joyride")
+                                                (:workspace (life-cycle/init-scripts)))))
+    (output/append-line-other-out! "🟢 Joyride VS Code with Clojure. 🚗💨")
+    (finally
+      (swap! db/!app-db assoc :joyride/starting? false))))
+
 (defn ^:export activate [^js context]
   (js/console.time "activation")
   (js/console.timeLog "activation" "Joyride activate START")
@@ -118,8 +133,8 @@
   (let [{:keys [extension-context]} @db/!app-db]
     (register-commands! extension-context)
     (-> (when-contexts/set-context!+ ::when-contexts/joyride.isActive true)
-        (p/catch (fn [e]
-                   (js/console.error "Joyride: Could not set the isActive when-context" e))))
+        (.catch (fn [e]
+                  (js/console.error "Joyride: Could not set the isActive when-context" e))))
     (when-contexts/initialize-flare-contexts!)
     (flare-sidebar/register-flare-provider! 1)
     (doseq [lm-disposable (lm/register-tools!)]
@@ -128,26 +143,12 @@
     (lm-docs/sync-all-guides-background! extension-context)
     (mcp-server/init-cursor-mcp-when-contexts!)
     (-> (mcp-server/maybe-start!+ extension-context)
-        (p/catch (fn [e]
-                   (js/console.error "Joyride: Error while starting the MCP server" e))))
-    (when context (-> (content-utils/maybe-create-user-project+)
-                      (p/catch
-                       (fn [e]
-                         (js/console.error "Joyride: Error while creating user project content" e)))
-                      (p/then
-                       (fn [_r]
-                         (p/do! (life-cycle/maybe-run-init-script+ #(scripts-handler/run-user-script+ % "joyride")
-                                                                   (:user (life-cycle/init-scripts)))
-                                (when vscode/workspace.rootPath
-                                  (life-cycle/maybe-run-init-script+ #(scripts-handler/run-workspace-script+ % "joyride")
-                                                                     (:workspace (life-cycle/init-scripts))))
-                                (output/append-line-other-out! "🟢 Joyride VS Code with Clojure. 🚗💨"))))
-                      (p/catch
-                       (fn [e]
-                         (js/console.error "Joyride: Error while running the init scripts" e)))
-                      (p/finally
-                       (fn [& _]
-                         (swap! db/!app-db assoc :joyride/starting? false)))))
+        (.catch (fn [e]
+                  (js/console.error "Joyride: Error while starting the MCP server" e))))
+    (when context
+      (-> (run-init-chain+)
+          (.catch (fn [e]
+                    (js/console.error "Joyride: Error while running the init scripts" e)))))
     (js/console.timeLog "activation" "Joyride activate END")
     (js/console.timeEnd "activation")
     api))
@@ -167,7 +168,7 @@
 (defn before [done]
   (js/console.log "shadow-cljs before reloading joyride")
   (-> (clear-disposables!+)
-      (p/then done)))
+      (.then done)))
 
 (defn after []
   (info "shadow-cljs reloaded Joyride")
