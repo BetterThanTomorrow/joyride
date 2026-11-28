@@ -96,15 +96,17 @@
   (= #js []
      (js-properties)))
 
-(deftest slurp-returns-native-promise
+(deftest-async slurp-returns-native-promise
   (let [result (joy/slurp ".joyride/etc/test-data.txt")]
     (is (instance? js/Promise result)
-        "joyride.core/slurp returns a native promise")))
+        "joyride.core/slurp returns a native promise")
+    result))
 
-(deftest load-file-returns-native-promise
+(deftest-async load-file-returns-native-promise
   (let [result (joy/load-file ".joyride/etc/test_data.cljs")]
     (is (instance? js/Promise result)
-        "joyride.core/load-file returns a native promise")))
+        "joyride.core/load-file returns a native promise")
+    result))
 
 (deftest-async load-file-rejects-when-file-rejects-with-nil
   (testing "load-file rejects when the file's last value is a promise that rejects with nil"
