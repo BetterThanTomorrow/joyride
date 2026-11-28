@@ -295,7 +295,10 @@
                  (fn [e]
                    (output/append-line-eval-err! (printing/error-message e) context)))
           (.catch (fn [e]
-                    (js/console.error "Joyride: Could not echo the result:" e))))
+                    (try
+                      (output/append-line-eval-err! (printing/error-message e) context)
+                      (catch :default _
+                        (js/console.error "Joyride: Could not echo the result:" e))))))
       (output/append-eval-result! (printing/value->str res opts) context))
     nil))
 
