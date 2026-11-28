@@ -57,6 +57,7 @@
                     'integration-test.scripts-test
                     'integration-test.require-js-test
                     'integration-test.require-extension-test
+                    'integration-test.extension-api-test
                     'integration-test.npm-test
                     'integration-test.nrepl-start-stop-test
                     'integration-test.nrepl-eval-test

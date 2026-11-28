@@ -73,8 +73,8 @@
   []
   (output/reveal!))
 
-(defn start-nrepl-server+ [root-path]
-  (nrepl/start-server+ {:root-path (or root-path vscode/workspace.rootPath)}))
+(defn ^:async start-nrepl-server+ [root-path]
+  (await (nrepl/start-server+ {:root-path (or root-path vscode/workspace.rootPath)})))
 
 (def api (jsify {:startNReplServer start-nrepl-server+
                  :getContextValue when-contexts/context

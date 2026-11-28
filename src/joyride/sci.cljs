@@ -21,7 +21,6 @@
    [sci.configs.funcool.promesa :as promesa-config]
    [sci.core :as sci]
    [sci.ctx-store :as store]
-   [promesa.core :as p]
    [rewrite-clj.node]
    [rewrite-clj.parser]
    [rewrite-clj.zip]
@@ -122,32 +121,35 @@
   (or (str/starts-with? s "http://")
       (str/starts-with? s "https://")))
 
-(defn slurp+
+(defn- ^:async fetch-text+
+  "Fetches `url` and returns a promise of its body text. Rejects on a non-ok response."
+  [url]
+  (let [response (await (js/fetch url))]
+    (when-not (.-ok response)
+      (throw (js/Error. (str "HTTP " (.-status response) " for " url))))
+    (await (.text response))))
+
+(defn ^:async slurp+
   "Asynchronously returns string contents of `path-or-url`.
    http(s) URLs are fetched; other paths use vscode.workspace.fs
    (relative paths resolve from the workspace root).
    Returns a promise."
   [path-or-url]
   (if (http-url? path-or-url)
-    (p/let [response (js/fetch path-or-url)
-            _ (when-not (.-ok response)
-                (throw (js/Error. (str "HTTP " (.-status response)
-                                       " for " path-or-url))))
-            text (.text response)]
-      text)
-    (let [absolute-path (vscode-utils/as-workspace-abs-path path-or-url)]
-      (vscode-utils/vscode-read-uri+ absolute-path))))
+    (await (fetch-text+ path-or-url))
+    (await (vscode-utils/vscode-read-uri+ (vscode-utils/as-workspace-abs-path path-or-url)))))
 
-(defn- load-file+
+(defn- ^:async load-file+
   "Asynchronously evaluate the content of the file at `file-path`.
    Relative paths are resolved relative to the workspace root.
    Returns a promise."
   [file-path]
-  (let [absolute-path (vscode-utils/as-workspace-abs-path file-path)]
-    (p/let [source (slurp+ absolute-path)]
-      (sci/binding [sci/ns @!last-ns]
-        (sci/with-bindings {sci/file absolute-path}
-          (:val (sci/eval-string+ (store/get-ctx) source)))))))
+  (let [absolute-path (vscode-utils/as-workspace-abs-path file-path)
+        source (await (slurp+ absolute-path))
+        result (sci/binding [sci/ns @!last-ns]
+                 (sci/with-bindings {sci/file absolute-path}
+                   (:val (sci/eval-string+ (store/get-ctx) source))))]
+    (await result)))
 
 #_{:clj-kondo/ignore [:deprecated-var]}
 (def joyride-core

@@ -6,7 +6,6 @@
    [joyride.db :as db]
    [joyride.flare.panel :as panel]
    [joyride.flare.sidebar :as sidebar]
-   [promesa.core :as p]
    [joyride.config :as config]))
 
 (defn- current-api-flares
@@ -72,7 +71,7 @@
            (when (:file options)
              {:file (normalize-file-option (:file options))}))))
 
-(defn flare!+
+(defn ^:async flare!+
   "Create a WebView panel or sidebar view with the given options.
 
    Options:
@@ -90,11 +89,10 @@
 
    Returns: {key view} where key is the flare key and view is the created panel or sidebar view."
   [options]
-  (p/let [flare-options (normalize-flare-options options)
-          {:keys [sidebar-slot]} flare-options
-          view (if sidebar-slot
-                 (sidebar/create-view!+ flare-options)
-                 (panel/create-view!+ flare-options))]
+  (let [{:keys [sidebar-slot] :as flare-options} (normalize-flare-options options)
+        view (await (if sidebar-slot
+                      (sidebar/create-view!+ flare-options)
+                      (panel/create-view!+ flare-options)))]
     {(:key flare-options) view}))
 
 (defn close!

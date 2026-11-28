@@ -38,3 +38,18 @@
               resolved-message received-message]
         (is (= message resolved-message)
             "The message survives the roundtrip intact")))))
+
+(deftest-async panel-flare-listed-when-flare!+-returns
+  (testing "flare!+ returns a native promise, and the panel flare is listed before it settles"
+    (let [flare-key :test/listed-when-returned
+          result (flare/flare!+ {:key flare-key
+                                 :html [:p "Listed when returned"]
+                                 :title "Listed when returned"})
+          listed? (contains? (flare/ls) flare-key)]
+      (is (instance? js/Promise result)
+          "flare!+ returns a native promise")
+      (is listed?
+          "The panel flare is listed as soon as flare!+ returns")
+      (p/finally (p/resolved result)
+                 (fn [_ _]
+                   (flare/close! flare-key))))))

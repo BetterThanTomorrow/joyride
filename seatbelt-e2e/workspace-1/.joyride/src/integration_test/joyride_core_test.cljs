@@ -95,3 +95,21 @@
   ;; TODO: Is this a bug?
   (= #js []
      (js-properties)))
+
+(deftest slurp-returns-native-promise
+  (let [result (joy/slurp ".joyride/etc/test-data.txt")]
+    (is (instance? js/Promise result)
+        "joyride.core/slurp returns a native promise")))
+
+(deftest load-file-returns-native-promise
+  (let [result (joy/load-file ".joyride/etc/test_data.cljs")]
+    (is (instance? js/Promise result)
+        "joyride.core/load-file returns a native promise")))
+
+(deftest-async load-file-rejects-when-file-rejects-with-nil
+  (testing "load-file rejects when the file's last value is a promise that rejects with nil"
+    (.then (js/Promise.resolve (joy/load-file ".joyride/etc/rejects_with_nil.cljs"))
+           (fn [v]
+             (is (= :rejected v) "load-file rejects"))
+           (fn [e]
+             (is (nil? e) "load-file rejects with the file's nil reason")))))
