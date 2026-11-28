@@ -1,6 +1,7 @@
 (ns joyride.nrepl
   "Original implementation taken from https://github.com/viesti/nrepl-cljs-sci."
   (:require
+   ["fs" :as fs]
    ["net" :as node-net]
    ["path" :as path]
    ["vscode" :as vscode]
@@ -290,10 +291,7 @@
 (defn remove-port-file+
   "Deletes the nREPL port file under `path`. Resolves when the file is gone, also when it wasn't there."
   [^js path]
-  (-> (vscode/workspace.fs.delete (port-file-uri path))
-      (p/catch (fn [e]
-                 (when-not (= "FileNotFound" (.-code e))
-                   (throw e))))))
+  (fs/promises.rm (.-fsPath (port-file-uri path)) #js {:force true}))
 
 (defn server-running? []
   (when-contexts/context ::when-contexts/joyride.isNReplServerRunning))
