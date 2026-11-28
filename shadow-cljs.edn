@@ -9,7 +9,8 @@
                                  :reader-features #{:shadow}}
               :output-dir "out/js"
               :output-to "out/joyride.js"
-              :exports {:activate joyride.extension/activate}
+              :exports {:activate joyride.extension/activate
+                        :deactivate joyride.extension/deactivate}
               :devtools {:before-load-async joyride.extension/before
                          :after-load joyride.extension/after}
               :dev {:compiler-options {:optimizations :none
