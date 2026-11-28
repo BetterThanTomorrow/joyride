@@ -22,7 +22,7 @@
 
 (def ^:private fetch-timeout-ms 10000)
 
-(defn- fetch-content-from-github
+(defn- fetch-content-from-github+
   "Fetch content from GitHub with timeout and error handling"
   [github-url]
   (let [controller (js/AbortController.)
@@ -43,7 +43,7 @@
             :message (str "Failed to fetch from GitHub: " (.-message error))}))
         (p/finally (fn [] (js/clearTimeout timeout-id))))))
 
-(defn update-script-contexts!
+(defn update-script-contexts!+
   "Updates VS Code context variables based on current script file existence"
   []
   (p/let [user-activate-exists? (vscode-utils/path-or-uri-exists?+
@@ -57,10 +57,10 @@
           ws-hello-exists? (when ws-scripts-path
                              (vscode-utils/path-or-uri-exists?+
                               (vscode-utils/path->uri ws-scripts-path ["hello_joyride_workspace_script.cljs"])))]
-    (when-contexts/set-context! ::when-contexts/joyride.userActivateScriptExists user-activate-exists?)
-    (when-contexts/set-context! ::when-contexts/joyride.userHelloScriptExists user-hello-exists?)
-    (when-contexts/set-context! ::when-contexts/joyride.workspaceActivateScriptExists ws-activate-exists?)
-    (when-contexts/set-context! ::when-contexts/joyride.workspaceHelloScriptExists ws-hello-exists?)))
+    (when-contexts/set-context!+ ::when-contexts/joyride.userActivateScriptExists user-activate-exists?)
+    (when-contexts/set-context!+ ::when-contexts/joyride.userHelloScriptExists user-hello-exists?)
+    (when-contexts/set-context!+ ::when-contexts/joyride.workspaceActivateScriptExists ws-activate-exists?)
+    (when-contexts/set-context!+ ::when-contexts/joyride.workspaceHelloScriptExists ws-hello-exists?)))
 
 (defn default-content-uri [sub-path]
   (vscode-utils/path->uri (vscode-utils/extension-path) (concat ["assets" "getting-started-content"] sub-path)))
@@ -69,7 +69,7 @@
   (js/console.info "Creating " ^String (.-fsPath destination-uri))
   (p/let [github-url (source-uri-to-github-url source-uri)
           github-result (when github-url
-                          (fetch-content-from-github github-url))
+                          (fetch-content-from-github+ github-url))
           _ (vscode/workspace.fs.createDirectory (->> destination-uri
                                                       .-fsPath
                                                       path/dirname
@@ -77,11 +77,11 @@
     (if (and github-result (= (:type github-result) "success"))
       ;; GitHub fetch succeeded, write the content
       (p/do (vscode/workspace.fs.writeFile destination-uri (:content github-result))
-            (update-script-contexts!)
+            (update-script-contexts!+)
             destination-uri)
       ;; Fallback to current behavior (copy from local assets)
       (p/do (vscode/workspace.fs.copy source-uri destination-uri)
-            (update-script-contexts!)
+            (update-script-contexts!+)
             destination-uri))))
 
 (defn maybe-create-content+

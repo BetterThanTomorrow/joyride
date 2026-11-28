@@ -29,7 +29,7 @@
           port-file (path/join root ".joyride" ".nrepl-port")]
       (fs/mkdirSync (path/dirname port-file) #js {:recursive true})
       (fs/writeFileSync port-file "12345")
-      (-> (nrepl/remove-port-file root)
+      (-> (nrepl/remove-port-file+ root)
           (.then (fn [_]
                    (is (not (fs/existsSync port-file))
                        "The port file is deleted")))
@@ -41,7 +41,7 @@
 (deftest remove-port-file-that-is-gone
   (async done
     (let [root (temp-root)]
-      (-> (nrepl/remove-port-file root)
+      (-> (nrepl/remove-port-file+ root)
           (.then (fn [_]
                    (is true "Removing a port file that isn't there resolves")))
           (.catch (fn [e] (is (nil? e) "Removing a port file that isn't there resolves")))

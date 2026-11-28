@@ -287,7 +287,7 @@
   (vscode/Uri.file
    (path/join root-uri ".joyride" ".nrepl-port")))
 
-(defn remove-port-file
+(defn remove-port-file+
   "Deletes the nREPL port file under `path`. Resolves when the file is gone, also when it wasn't there."
   [^js path]
   (-> (vscode/workspace.fs.delete (port-file-uri path))
@@ -320,7 +320,7 @@
 
     #_(on-exit (fn [_code _signal]
                  (debug "Process exit, removing port file")
-                 (remove-port-file (port-file-uri))))
+                 (remove-port-file+ (port-file-uri))))
 
     (p/create
      (fn [resolve _reject]
@@ -331,7 +331,7 @@
                          (partial on-connect {:sci-ctx ctx}))]
              (swap! !db assoc ::server server)
              (p/do
-               (when-contexts/set-context! ::when-contexts/joyride.isNReplServerRunning true))
+               (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning true))
              (.listen server
                       port
                       nrepl-host-address
@@ -351,7 +351,7 @@
                                             (warn "Could not write port file" error))))))))
              (.on server "error"
                   (fn [e]
-                    (when-contexts/set-context! ::when-contexts/joyride.isNReplServerRunning false)
+                    (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning false)
                     (.close server)
                     (error "Problems with the nREPL server connection:" e))))
            (error "Invalid host address" "Check setting `joyride.nreplHostAddress`")))))))
@@ -375,8 +375,8 @@
                                            (fn []
                                              (swap! !db dissoc ::server)
                                              (p/do
-                                               (when-contexts/set-context! ::when-contexts/joyride.isNReplServerRunning false)
-                                               (-> (remove-port-file (::root-path @!db))
+                                               (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning false)
+                                               (-> (remove-port-file+ (::root-path @!db))
                                                    (p/catch (fn [e]
                                                               (warn "Could not remove the nREPL port file" e)))
                                                    (p/then (fn []

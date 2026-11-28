@@ -16,7 +16,7 @@
 (def ^:private github-base-url
   "https://raw.githubusercontent.com/BetterThanTomorrow/joyride/refs/heads/master")
 
-(defn- fetch-agent-guide [extension-context file-path]
+(defn- fetch-agent-guide+ [extension-context file-path]
   (let [timeout-ms 10000
         controller (js/AbortController.)
         signal (.-signal controller)
@@ -32,7 +32,7 @@
         (p/catch
          (fn [error]
            (js/console.warn "Failed to fetch agent guide from GitHub" (.-message error))
-           (-> (p/let [text (core/read-extension-file extension-context (apply path/join (string/split file-path "/")))]
+           (-> (p/let [text (core/read-extension-file+ extension-context (apply path/join (string/split file-path "/")))]
                  {:type "success"
                   :content text
                   :source "local"})
@@ -45,7 +45,7 @@
 
 (defn- invoke-tool! [extension-context file-path]
   (fn [^js _options _token]
-    (p/let [result (fetch-agent-guide extension-context file-path)]
+    (p/let [result (fetch-agent-guide+ extension-context file-path)]
       (if (= (:type result) "success")
         (core/create-success-result (:content result))
         (core/create-error-result (:message result))))))
@@ -69,7 +69,7 @@
   "Non-blocking sync of guide from GitHub. Writes to target-path if successful.
    Returns `nil` without waiting."
   [extension-context file-path target-path]
-  (-> (p/let [result (fetch-agent-guide extension-context file-path)]
+  (-> (p/let [result (fetch-agent-guide+ extension-context file-path)]
         (if (= (:type result) "success")
           (p/let [target-uri (vscode/Uri.file target-path)
                   _ (vscode/workspace.fs.writeFile target-uri (.encode (js/TextEncoder.) (:content result)))]

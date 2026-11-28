@@ -30,9 +30,9 @@
   []
   (let [{:server/keys [running?]
          :lifecycle/keys [registered-name]} (server-state)]
-    (when-contexts/set-context! ::when-contexts/joyride.isMcpServerRunning (boolean running?))
-    (when-contexts/set-context! ::when-contexts/joyride.isCursorMcpAvailable (vscode-mcp-cursor/cursor-mcp-available?))
-    (when-contexts/set-context! ::when-contexts/joyride.mcpServerRegisteredWithCursor (boolean (and running?
+    (when-contexts/set-context!+ ::when-contexts/joyride.isMcpServerRunning (boolean running?))
+    (when-contexts/set-context!+ ::when-contexts/joyride.isCursorMcpAvailable (vscode-mcp-cursor/cursor-mcp-available?))
+    (when-contexts/set-context!+ ::when-contexts/joyride.mcpServerRegisteredWithCursor (boolean (and running?
                                                                                                     registered-name)))))
 
 (defn- server-changed!
@@ -50,7 +50,7 @@
            :manual-setup/extension-name "Joyride"
            :lifecycle/wrapper-install-dir (path/join (os/homedir) ".config" "joyride")
            :registry/custom-data (registry/compact-data)
-           :mcp/on-request (partial requests/handle-request {:extension-context context})
+           :mcp/on-request (partial requests/handle-request+ {:extension-context context})
            :mcp/on-log (fn [level & args]
                          (apply js/console.log (str "[MCP " (name level) "]") args))
            :mcp/on-server-changed server-changed!})))
@@ -68,13 +68,13 @@
 (defn init-cursor-mcp-when-contexts! []
   (sync-cursor-mcp-when-contexts!))
 
-(defn maybe-start! [^js context]
+(defn maybe-start!+ [^js context]
   (vscode-mcp/maybe-start!+ (build-lifecycle-config context)))
 
-(defn start! [^js context]
+(defn start!+ [^js context]
   (vscode-mcp/start!+ (build-lifecycle-config context)))
 
-(defn register-with-cursor! [^js context]
+(defn register-with-cursor!+ [^js context]
   (p/let [server-state (vscode-mcp/register-with-cursor!+ (build-lifecycle-config context))]
     (when-let [registration-error (:lifecycle/registration-error server-state)]
       (-> (vscode/window.showInformationMessage (register-failure-message registration-error))
@@ -83,8 +83,8 @@
       nil)
     server-state))
 
-(defn stop!
-  ([] (stop! nil {:lifecycle/silent? true}))
-  ([^js context] (stop! context {:lifecycle/silent? false}))
+(defn stop!+
+  ([] (stop!+ nil {:lifecycle/silent? true}))
+  ([^js context] (stop!+ context {:lifecycle/silent? false}))
   ([^js context stop-options]
    (vscode-mcp/stop!+ (build-lifecycle-config context) stop-options)))

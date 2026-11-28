@@ -17,7 +17,7 @@
    #js [(vscode/LanguageModelTextPart.
          (str "**Error:** " error-message))]))
 
-(defn read-extension-file
+(defn read-extension-file+
   "Read a file from the extension directory.
    Returns a promise that resolves to the file content as string."
   [^js extension-context file-path]

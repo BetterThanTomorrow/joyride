@@ -24,7 +24,7 @@
     (swap! db/!app-db update :disposables conj disposable)
     (.push (.-subscriptions context) disposable)))
 
-(defn- clear-disposables! []
+(defn- clear-disposables!+ []
   (-> (p/run! (fn [^js disposable]
                 (.dispose disposable))
               (:disposables @db/!app-db))
@@ -73,11 +73,6 @@
   []
   (output/reveal!))
 
-(defn choose-file [default-uri]
-  (vscode/window.showOpenDialog #js {:canSelectMany false
-                                     :defaultUri default-uri
-                                     :openLabel "Open script"}))
-
 (defn start-nrepl-server+ [root-path]
   (nrepl/start-server+ {:root-path (or root-path vscode/workspace.rootPath)}))
 
@@ -104,9 +99,9 @@
   (register-command! extension-context "joyride.createWorkspaceHelloScript" #'getting-started/maybe-create-workspace-hello-script+)
   (register-command! extension-context "joyride.startNReplServer" #'start-nrepl-server+)
   (register-command! extension-context "joyride.stopNReplServer" #'nrepl/stop-server+)
-  (register-command! extension-context "joyride.startMcpServer" (fn [] (mcp-server/start! extension-context)))
-  (register-command! extension-context "joyride.stopMcpServer" (fn [] (mcp-server/stop! extension-context)))
-  (register-command! extension-context "joyride.registerMcpServerWithCursor" (fn [] (mcp-server/register-with-cursor! extension-context)))
+  (register-command! extension-context "joyride.startMcpServer" (fn [] (mcp-server/start!+ extension-context)))
+  (register-command! extension-context "joyride.stopMcpServer" (fn [] (mcp-server/stop!+ extension-context)))
+  (register-command! extension-context "joyride.registerMcpServerWithCursor" (fn [] (mcp-server/register-with-cursor!+ extension-context)))
   (register-command! extension-context "joyride.disableNReplMessageLogging" #'nrepl/disable-message-logging!))
 
 (defn ^:export activate [^js context]
@@ -122,7 +117,7 @@
 
   (let [{:keys [extension-context]} @db/!app-db]
     (register-commands! extension-context)
-    (when-contexts/set-context! ::when-contexts/joyride.isActive true)
+    (when-contexts/set-context!+ ::when-contexts/joyride.isActive true)
     (when-contexts/initialize-flare-contexts!)
     (flare-sidebar/register-flare-provider! 1)
     (doseq [lm-disposable (lm/register-tools!)]
@@ -130,7 +125,7 @@
       (.push (.-subscriptions ^js extension-context) lm-disposable))
     (lm-docs/sync-all-guides-background! extension-context)
     (mcp-server/init-cursor-mcp-when-contexts!)
-    (mcp-server/maybe-start! extension-context)
+    (mcp-server/maybe-start!+ extension-context)
     (when context (-> (content-utils/maybe-create-user-project+)
                       (p/catch
                        (fn [e]
@@ -151,15 +146,15 @@
     api))
 
 (defn ^:export deactivate []
-  (when-contexts/set-context! ::when-contexts/joyride.isActive false)
+  (when-contexts/set-context!+ ::when-contexts/joyride.isActive false)
   (when (nrepl/server-running?)
     (nrepl/stop-server+))
-  (mcp-server/stop!)
-  (clear-disposables!))
+  (mcp-server/stop!+)
+  (clear-disposables!+))
 
 (defn before [done]
   (js/console.log "shadow-cljs before reloading joyride")
-  (-> (clear-disposables!)
+  (-> (clear-disposables!+)
       (p/then done)))
 
 (defn after []

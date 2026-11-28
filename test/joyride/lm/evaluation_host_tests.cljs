@@ -91,15 +91,16 @@
 (deftest late-rejection-logged-to-calva
   (async done
     (let [{:keys [logged undo!]} (record-calva-log!)]
-      (evaluation/execute-code+ {:code "(js/Promise.reject (js/Error. \"late\"))"
-                                 :ns "user"
-                                 :wait-for-promise? false
-                                 :who "host-tests"})
-      (evaluation/execute-code+ {:code "(js/Promise.resolve :fine)"
-                                 :ns "user"
-                                 :wait-for-promise? false
-                                 :who "host-tests"})
-      (-> (js/Promise. (fn [resolve] (js/setTimeout resolve 50)))
+      (-> (js/Promise.all [(evaluation/execute-code+ {:code "(js/Promise.reject (js/Error. \"late\"))"
+                                                      :ns "user"
+                                                      :wait-for-promise? false
+                                                      :who "host-tests"})
+                           (evaluation/execute-code+ {:code "(js/Promise.resolve :fine)"
+                                                      :ns "user"
+                                                      :wait-for-promise? false
+                                                      :who "host-tests"})])
+          (.then (fn [_]
+                   (js/Promise. (fn [resolve] (js/setTimeout resolve 50)))))
           (.then (fn []
                    (is (= [{:category "evaluationErrorOutput"
                             :text "late\n"
@@ -109,6 +110,7 @@
                                (filter #(= "evaluationErrorOutput" (:category %)))
                                (map #(select-keys % [:category :text :who :ns]))))
                        "The late rejection reaches Calva once, through the echo, and the resolved promise logs no error")))
+          (.catch (fn [e] (is (nil? e) "The evaluations resolve to results")))
           (.finally (fn []
                       (undo!)
                       (done)))))))
@@ -199,46 +201,51 @@
 
 (deftest promesa-promise-not-awaited
   (async done
-    (let [{:keys [logged undo!]} (record-calva-log!)
-          result (evaluation/execute-code+ {:code "(promesa.core/rejected (js/Error. \"late promesa\"))"
-                                            :ns "user"
-                                            :wait-for-promise? false
-                                            :who "host-tests"})]
-      (is (string/includes? (:result result) "not awaited")
-          "A promesa promise that isn't awaited gets the not awaited message")
-      (-> (js/Promise. (fn [resolve] (js/setTimeout resolve 50)))
+    (let [{:keys [logged undo!]} (record-calva-log!)]
+      (-> (evaluation/execute-code+ {:code "(promesa.core/rejected (js/Error. \"late promesa\"))"
+                                     :ns "user"
+                                     :wait-for-promise? false
+                                     :who "host-tests"})
+          (.then (fn [result]
+                   (is (string/includes? (:result result) "not awaited")
+                       "A promesa promise that isn't awaited gets the not awaited message")
+                   (js/Promise. (fn [resolve] (js/setTimeout resolve 50)))))
           (.then (fn []
                    (is (= ["late promesa"]
                           (->> @logged
                                (filter #(= "evaluationErrorOutput" (:category %)))
                                (map :text)))
                        "Its late rejection reaches Calva once, though the echo doesn't follow a promesa promise")))
+          (.catch (fn [e] (is (nil? e) "The evaluation resolves to a result")))
           (.finally (fn []
                       (undo!)
                       (done)))))))
 
-(defn- evaluate-sync [code ns]
+(defn- evaluate-sync+ [code ns]
   (evaluation/execute-code+ {:code code
                              :ns ns
                              :wait-for-promise? false
                              :who "host-tests"}))
 
 (deftest evaluation-runs-in-requested-ns
-  (let [last-ns-before @joyride-sci/!last-ns]
-    (try
-      (let [moved (evaluate-sync "(ns joyride-host-tests.elsewhere)" "user")
-            in-user (evaluate-sync "(str *ns*)" "user")
-            in-other (evaluate-sync "(str *ns*)" "joyride-host-tests.other")]
-        (is (= "joyride-host-tests.elsewhere" (:ns moved))
-            "The result reports the namespace the evaluation ended in")
-        (is (= ["\"user\"" "user"] ((juxt :result :ns) in-user))
-            "After another namespace was entered, an evaluation in user runs in user")
-        (is (= ["\"joyride-host-tests.other\"" "joyride-host-tests.other"] ((juxt :result :ns) in-other))
-            "An evaluation runs in the namespace it names")
-        (is (= "joyride-host-tests.other" (str @joyride-sci/!last-ns))
-            "The last namespace follows the evaluation, for Run Code and scripts"))
-      (finally
-        (vreset! joyride-sci/!last-ns last-ns-before)))))
+  (async done
+    (let [last-ns-before @joyride-sci/!last-ns]
+      (-> (js/Promise.all [(evaluate-sync+ "(ns joyride-host-tests.elsewhere)" "user")
+                           (evaluate-sync+ "(str *ns*)" "user")
+                           (evaluate-sync+ "(str *ns*)" "joyride-host-tests.other")])
+          (.then (fn [[moved in-user in-other]]
+                   (is (= "joyride-host-tests.elsewhere" (:ns moved))
+                       "The result reports the namespace the evaluation ended in")
+                   (is (= ["\"user\"" "user"] ((juxt :result :ns) in-user))
+                       "After another namespace was entered, an evaluation in user runs in user")
+                   (is (= ["\"joyride-host-tests.other\"" "joyride-host-tests.other"] ((juxt :result :ns) in-other))
+                       "An evaluation runs in the namespace it names")
+                   (is (= "joyride-host-tests.other" (str @joyride-sci/!last-ns))
+                       "The last namespace follows the evaluation, for Run Code and scripts")))
+          (.catch (fn [e] (is (nil? e) "The evaluations resolve to results")))
+          (.finally (fn []
+                      (vreset! joyride-sci/!last-ns last-ns-before)
+                      (done)))))))
 
 (deftest promesa-promise-awaited-reaches-calva
   (async done

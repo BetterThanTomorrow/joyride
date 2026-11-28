@@ -216,18 +216,18 @@
 
 (defn execute-code+
   "Execute ClojureScript code in Joyride's SCI environment with VS Code APIs.
-   Returns a map with :result, :error, :ns, :stdout, and :stderr keys.
+   Resolves to a map with :result, :error, :ns, :stdout, and :stderr keys.
    Uses Joyride's full SCI context with VS Code API access and extensions.
-   When wait-for-promise? is false, returns result synchronously (no promise)."
+   When wait-for-promise? is false, the code is evaluated at once, and the promise resolves without waiting for a promise result."
   [{:keys [code ns wait-for-promise?] :as input}]
   (let [bracket-validation (validation/validate-brackets code)]
     (if-not (:valid? bracket-validation)
-      (bracket-error-result ns bracket-validation)
+      (js/Promise.resolve (bracket-error-result ns bracket-validation))
       (let [evaluation (log-evaluation! input)
             capture (start-capture!)]
         (if wait-for-promise?
           (execute-awaited+ input capture evaluation)
-          (execute-sync input capture evaluation))))))
+          (js/Promise.resolve (execute-sync input capture evaluation)))))))
 
 (defn prepare-invocation
   "Prepare confirmation message with rich code preview"
@@ -243,7 +243,7 @@
                             (core/confirmation-message->markdown confirmation-data))}})
       (throw (js/Error. (:error validation))))))
 
-(defn invoke-tool
+(defn invoke-tool+
   "Execute ClojureScript code with enhanced error handling"
   [options token]
   (let [input-data (core/extract-input-data ^js (.-input options))
@@ -254,36 +254,22 @@
                                                    :stdout ""
                                                    :stderr ""})
             error-markdown (core/error-message->markdown error-data)]
-        (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)]))
+        (js/Promise.resolve (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)])))
       (try
         ;; Check for cancellation
         (when (.-isCancellationRequested ^js token)
           (throw (js/Error. "Operation was cancelled")))
 
-        ;; Execute the code - result may be sync or async depending on wait-for-promise?
-        (let [result (execute-code+ input-data)]
-          (if (:wait-for-promise? input-data)
-            ;; Async case - result is a promise, use p/let
-            (p/let [resolved-result result]
-              (if (:error resolved-result)
-                (let [error-data (core/format-error-message (merge {:code (:code input-data)}
-                                                                   resolved-result))]
-                  (vscode/LanguageModelToolResult.
-                   #js [(vscode/LanguageModelTextPart.
-                         (js/JSON.stringify (clj->js error-data)))]))
-                (let [result-data (core/format-result-message resolved-result)]
-                  (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart.
-                                                         (js/JSON.stringify (clj->js result-data)))]))))
-            ;; Sync case - result is immediate, no promises
-            (if (:error result)
-              (let [error-data (core/format-error-message (merge {:code (:code input-data)}
-                                                                 result))]
-                (vscode/LanguageModelToolResult.
-                 #js [(vscode/LanguageModelTextPart.
-                       (js/JSON.stringify (clj->js error-data)))]))
-              (let [result-data (core/format-result-message result)]
-                (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart.
-                                                       (js/JSON.stringify (clj->js result-data)))])))))
+        (p/let [result (execute-code+ input-data)]
+          (if (:error result)
+            (let [error-data (core/format-error-message (merge {:code (:code input-data)}
+                                                               result))]
+              (vscode/LanguageModelToolResult.
+               #js [(vscode/LanguageModelTextPart.
+                     (js/JSON.stringify (clj->js error-data)))]))
+            (let [result-data (core/format-result-message result)]
+              (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart.
+                                                     (js/JSON.stringify (clj->js result-data)))]))))
 
         (catch js/Error e
           ;; Enhanced error information
@@ -292,13 +278,13 @@
                                                        :stdout ""
                                                        :stderr ""})
                 error-markdown (core/error-message->markdown error-data)]
-            (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)])))))))
+            (js/Promise.resolve (vscode/LanguageModelToolResult. #js [(vscode/LanguageModelTextPart. error-markdown)]))))))))
 
 (defn create-joyride-tool
   "Create the Joyride Language Model Tool implementation"
   []
   #js {:prepareInvocation prepare-invocation
-       :invoke invoke-tool})
+       :invoke invoke-tool+})
 
 (defn register-tool!
   "Register the Joyride tool with VS Code's Language Model API.
