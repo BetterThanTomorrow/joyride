@@ -11,11 +11,10 @@
             [joyride.utils :refer [cljify jsify]]
             [joyride.vscode-utils :as utils]
             [joyride.who-tracking :as who-tracking]
-            [promesa.core :as p]
             [sci.core :as sci]
             [clojure.string :as string]))
 
-(defn find-script-uris+
+(defn ^:async find-script-uris+
   "Returns a Promise that resolves to JS array of `vscode.Uri`s
    for the scripts files found in `base-path`/`script-folder-path`
 
@@ -24,14 +23,14 @@
    it is only Remote friendly in the case with a workspace root.)"
   [base-path script-folder-path]
   (if vscode/workspace.rootPath
-    (p/let [glob (vscode/RelativePattern. base-path (path/join script-folder-path "**" "*.{cljs,cljc,js}"))
-            script-uris (p/->> (vscode/workspace.findFiles glob)
-                               cljify
-                               (sort-by #(.-fsPath ^js %)))]
+    (let [glob (vscode/RelativePattern. base-path (path/join script-folder-path "**" "*.{cljs,cljc,js}"))
+          script-uris (->> (await (vscode/workspace.findFiles glob))
+                           cljify
+                           (sort-by #(.-fsPath ^js %)))]
       (jsify script-uris))
-    (p/let [crawl-path (path/join base-path script-folder-path)
-            glob "**/*.cljs"
-            script-uris (utils/find-fs-files+ crawl-path glob)]
+    (let [crawl-path (path/join base-path script-folder-path)
+          glob "**/*.cljs"
+          script-uris (await (utils/find-fs-files+ crawl-path glob))]
       (jsify script-uris))))
 
 (defn strip-abs-scripts-path
@@ -49,47 +48,46 @@
      :absolute-path abs-path
      :relative-path section-path}))
 
-(defn script-uris->file-infos+ [abs-scripts-path script-uris]
-  (p/let [file-infos (map (partial script-uri->file-info abs-scripts-path)
-                          script-uris)]
-    file-infos))
+(defn ^:async script-uris->file-infos+ [abs-scripts-path script-uris]
+  (map (partial script-uri->file-info abs-scripts-path)
+       script-uris))
 
 (defn file-info->menu-item [file-infos]
   (map (fn [file-info]
          (assoc file-info :label (:relative-path file-info)))
        file-infos))
 
-(defn- show-script-picker'+
+(defn- ^:async show-script-picker'+
   [title file-infos more-menu-items]
-  (p/let [file-items (into [] (file-info->menu-item file-infos))
-          menu-items (into file-items
-                           (into [{:kind vscode/QuickPickItemKind.Separator}]
-                                 more-menu-items))
-          script-info (vscode/window.showQuickPick (jsify menu-items) #js {:title title})]
+  (let [file-items (into [] (file-info->menu-item file-infos))
+        menu-items (into file-items
+                         (into [{:kind vscode/QuickPickItemKind.Separator}]
+                               more-menu-items))
+        script-info (await (vscode/window.showQuickPick (jsify menu-items) #js {:title title}))]
     (cljify script-info)))
 
-(defn show-script-picker+
+(defn ^:async show-script-picker+
   "Shows a menu with scripts to the user.
    Returns the picked item as a map with keys:
    `:uri`, `:absolute-path`, `:relative-path`
    Where `:relative-path` is relative to the `base-path`"
   [{:keys [title more-menu-items]} base-path scripts-path]
-  (-> (p/let [script-uris (find-script-uris+ base-path scripts-path)
-              abs-scripts-path (path/join base-path scripts-path)
-              file-infos (script-uris->file-infos+ abs-scripts-path script-uris)
-              picked-script (show-script-picker'+ title file-infos more-menu-items)]
-        picked-script)))
+  (let [script-uris (await (find-script-uris+ base-path scripts-path))
+        abs-scripts-path (path/join base-path scripts-path)
+        file-infos (await (script-uris->file-infos+ abs-scripts-path script-uris))
+        picked-script (await (show-script-picker'+ title file-infos more-menu-items))]
+    picked-script))
 
-(defn handle-script-menu-selection+
+(defn ^:async handle-script-menu-selection+
   [menu-conf+ script-fn+ base-path scripts-path]
-  (p/let [{:keys [title] :as menu-conf} menu-conf+
-          pick (show-script-picker+ menu-conf base-path scripts-path)]
+  (let [{:keys [title] :as menu-conf} (await menu-conf+)
+        pick (await (show-script-picker+ menu-conf base-path scripts-path))]
     (when pick
       (let [relative-path (:relative-path pick)
             function (:function pick)]
         (cond
-          relative-path (script-fn+ title base-path scripts-path relative-path)
-          function (function))))))
+          relative-path (await (script-fn+ title base-path scripts-path relative-path))
+          function (await (function)))))))
 
 (defn- cljs-snippet-requiring-js [abs-path]
   (let [quoted-path (string/replace abs-path #"\\" "\\\\")]
@@ -99,22 +97,22 @@
           (aset (.-cache req) resolved js/undefined)
           (js/require resolved))")))
 
-(defn- read-script+
+(defn- ^:async read-script+
   "Reads the script at `script-path` and announces it in Joyride's output, as `who`. Resolves to its absolute path and code."
   [base-path scripts-path script-path who]
-  (p/let [abs-path (path/join base-path scripts-path script-path)
-          script-uri (vscode/Uri.file abs-path)
-          code (if (.endsWith script-path ".js")
-                 (cljs-snippet-requiring-js abs-path)
-                 (utils/vscode-read-uri+ script-uri))
-          workspace-root (:workspace-root-path @db/!app-db)
-          script-kind (cond
-                        (= base-path conf/user-config-path) "user"
-                        (and workspace-root (= base-path workspace-root)) "workspace"
-                        :else nil)
-          message (if script-kind
-                    (str "Evaluating " script-kind " script: " script-path)
-                    (str "Evaluating script: " script-path))]
+  (let [abs-path (path/join base-path scripts-path script-path)
+        script-uri (vscode/Uri.file abs-path)
+        code (if (.endsWith script-path ".js")
+               (cljs-snippet-requiring-js abs-path)
+               (await (utils/vscode-read-uri+ script-uri)))
+        workspace-root (:workspace-root-path @db/!app-db)
+        script-kind (cond
+                      (= base-path conf/user-config-path) "user"
+                      (and workspace-root (= base-path workspace-root)) "workspace"
+                      :else nil)
+        message (if script-kind
+                  (str "Evaluating " script-kind " script: " script-path)
+                  (str "Evaluating script: " script-path))]
     (output/append-line-other-out! message {:output/who who})
     {:script/abs-path abs-path
      :script/code code}))
@@ -155,26 +153,27 @@
   ([title base-path scripts-path script-path]
    (run-script+ title base-path scripts-path script-path "joyride-user"))
   ([title base-path scripts-path script-path who]
-   (-> (js/Promise.resolve (read-script+ base-path scripts-path script-path who))
+   (-> (read-script+ base-path scripts-path script-path who)
        (.then (fn [script]
                 (eval-script+ title script-path who script))
               (fn [read-error]
                 (report-script-error! title script-path (printing/error-message read-error) who))))))
 
-(defn open-script+
+(defn ^:async open-script+
   ([menu-conf+ base-path scripts-path]
-   (handle-script-menu-selection+ menu-conf+ open-script+ base-path scripts-path))
+   (await (handle-script-menu-selection+ menu-conf+ open-script+ base-path scripts-path)))
   ([title base-path scripts-path script-path]
-   (-> (p/let [abs-path (path/join base-path scripts-path script-path)
-               script-uri (vscode/Uri.file abs-path)]
-         (p/-> (vscode/workspace.openTextDocument script-uri)
-               (vscode/window.showTextDocument
-                #js {:preview false, :preserveFocus false})))
-       (p/catch (fn [error]
-                  (let [message (or (ex-message error) (.-message error) (str error))
-                        headline (str title " Failed: " script-path " " message)]
-                    (output/append-line-other-err! headline)
-                    (utils/show-message-offering-output! vscode/window.showErrorMessage (str title " error"))))))))
+   (try
+     (let [abs-path (path/join base-path scripts-path script-path)
+           script-uri (vscode/Uri.file abs-path)
+           document (await (vscode/workspace.openTextDocument script-uri))]
+       (await (vscode/window.showTextDocument document
+                                              #js {:preview false, :preserveFocus false})))
+     (catch :default error
+       (let [message (or (ex-message error) (.-message error) (str error))
+             headline (str title " Failed: " script-path " " message)]
+         (output/append-line-other-err! headline)
+         (utils/show-message-offering-output! vscode/window.showErrorMessage (str title " error")))))))
 
 (defn run-or-open-workspace-script-args [menu-conf-or-title+]
   [menu-conf-or-title+
@@ -219,19 +218,19 @@
                                  :icon "play"
                                  :function #'run-user-script+}))
 
-(defn workspace-menu-conf+ [title more-menu-items create-activate-fn create-hello-fn]
-  (p/let [script-uris (cljify (find-script-uris+ (:workspace-root-path @db/!app-db)
-                                                 conf/workspace-scripts-path))
-          scripts (map (fn [^js uri]
-                         (->> uri
-                              (.-fsPath)
-                              (strip-abs-scripts-path (conf/workspace-abs-scripts-path))))
-                       script-uris)
-          create-activate-script? (and create-activate-fn
-                                       (not (some #(= % "workspace_activate.cljs") scripts)))
-          create-hello-script? (and create-hello-fn
-                                    (or (empty? scripts)
-                                        (= scripts '("workspace_activate.cljs"))))]
+(defn ^:async workspace-menu-conf+ [title more-menu-items create-activate-fn create-hello-fn]
+  (let [script-uris (cljify (await (find-script-uris+ (:workspace-root-path @db/!app-db)
+                                                      conf/workspace-scripts-path)))
+        scripts (map (fn [^js uri]
+                       (->> uri
+                            (.-fsPath)
+                            (strip-abs-scripts-path (conf/workspace-abs-scripts-path))))
+                     script-uris)
+        create-activate-script? (and create-activate-fn
+                                     (not (some #(= % "workspace_activate.cljs") scripts)))
+        create-hello-script? (and create-hello-fn
+                                  (or (empty? scripts)
+                                      (= scripts '("workspace_activate.cljs"))))]
     {:title title
      :more-menu-items (cond-> []
                         create-activate-script? (conj {:label (menu-label-with-icon
@@ -244,19 +243,19 @@
                                                     :function create-hello-fn})
                         :always (into more-menu-items))}))
 
-(defn user-menu-conf+ [title more-menu-items create-activate-fn create-hello-fn]
-  (p/let [script-uris (cljify (find-script-uris+ conf/user-config-path
-                                                 conf/user-scripts-path))
-          scripts (map (fn [^js uri]
-                         (->> uri
-                              (.-fsPath)
-                              (strip-abs-scripts-path (conf/user-abs-scripts-path))))
-                       script-uris)
-          create-activate-script? (and create-activate-fn
-                                       (not (some #(= % "user_activate.cljs") scripts)))
-          create-hello-script? (and create-hello-fn
-                                    (or (empty? scripts)
-                                        (= scripts '("user_activate.cljs"))))]
+(defn ^:async user-menu-conf+ [title more-menu-items create-activate-fn create-hello-fn]
+  (let [script-uris (cljify (await (find-script-uris+ conf/user-config-path
+                                                      conf/user-scripts-path)))
+        scripts (map (fn [^js uri]
+                       (->> uri
+                            (.-fsPath)
+                            (strip-abs-scripts-path (conf/user-abs-scripts-path))))
+                     script-uris)
+        create-activate-script? (and create-activate-fn
+                                     (not (some #(= % "user_activate.cljs") scripts)))
+        create-hello-script? (and create-hello-fn
+                                  (or (empty? scripts)
+                                      (= scripts '("user_activate.cljs"))))]
     {:title title
      :more-menu-items (cond-> []
                         create-activate-script? (conj {:label (menu-label-with-icon
@@ -269,22 +268,22 @@
                                                     :function create-hello-fn})
                         :always (into more-menu-items))}))
 
-(defn find-user-scripts-and-src-uris+
+(defn ^:async find-user-scripts-and-src-uris+
   "Returns a Promise that resolves to a map with :scripts and :src keys,
    each containing arrays of file URIs for their respective directories"
   []
-  (p/let [scripts-uris (find-script-uris+ conf/user-config-path conf/user-scripts-path)
-          src-uris (find-script-uris+ conf/user-config-path (path/join conf/user-joyride-path "src"))]
+  (let [scripts-uris (await (find-script-uris+ conf/user-config-path conf/user-scripts-path))
+        src-uris (await (find-script-uris+ conf/user-config-path (path/join conf/user-joyride-path "src")))]
     {:scripts scripts-uris
      :src src-uris}))
 
-(defn user-files->sectioned-file-infos+
+(defn ^:async user-files->sectioned-file-infos+
   "Converts the user-files map to file-infos with section information"
   [user-files]
-  (p/let [scripts-infos (when (seq (:scripts user-files))
-                          (script-uris->file-infos+ (conf/user-abs-scripts-path) (:scripts user-files)))
-          src-infos (when (seq (:src user-files))
-                      (script-uris->file-infos+ (conf/user-abs-src-path) (:src user-files)))]
+  (let [scripts-infos (when (seq (:scripts user-files))
+                        (await (script-uris->file-infos+ (conf/user-abs-scripts-path) (:scripts user-files))))
+        src-infos (when (seq (:src user-files))
+                    (await (script-uris->file-infos+ (conf/user-abs-src-path) (:src user-files))))]
     {:scripts (map #(assoc % :section :scripts) (or scripts-infos []))
      :src (map #(assoc % :section :src) (or src-infos []))}))
 
@@ -301,49 +300,49 @@
       :always (-> (conj {:kind vscode/QuickPickItemKind.Separator})
                   (into more-menu-items)))))
 
-(defn show-user-script-picker+
+(defn ^:async show-user-script-picker+
   "Shows a menu with both user scripts and src files to the user, organized in sections.
    Returns the picked item as a map with keys:
    `:uri`, `:absolute-path`, `:relative-path`, `:section`"
   [{:keys [title more-menu-items]}]
-  (p/let [user-files (find-user-scripts-and-src-uris+)
-          sectioned-file-infos (user-files->sectioned-file-infos+ user-files)
-          menu-items (create-sectioned-menu-items sectioned-file-infos more-menu-items)
-          script-info (vscode/window.showQuickPick (jsify menu-items) #js {:title title})]
+  (let [user-files (await (find-user-scripts-and-src-uris+))
+        sectioned-file-infos (await (user-files->sectioned-file-infos+ user-files))
+        menu-items (create-sectioned-menu-items sectioned-file-infos more-menu-items)
+        script-info (await (vscode/window.showQuickPick (jsify menu-items) #js {:title title}))]
     (cljify script-info)))
 
-(defn handle-user-script-menu-selection+
+(defn ^:async handle-user-script-menu-selection+
   "Handles user script menu selection for files that can be in scripts or src directories"
   [menu-conf+ script-fn+]
-  (p/let [{:keys [title] :as menu-conf} menu-conf+
-          pick (show-user-script-picker+ menu-conf)]
+  (let [{:keys [title] :as menu-conf} (await menu-conf+)
+        pick (await (show-user-script-picker+ menu-conf))]
     (when pick
       (let [relative-path (:relative-path pick)
             section (:section pick)
             function (:function pick)]
         (cond
           relative-path (case section
-                          :scripts (script-fn+ title conf/user-config-path conf/user-scripts-path relative-path)
-                          :src (script-fn+ title conf/user-config-path (path/join conf/user-joyride-path "src") relative-path)
+                          :scripts (await (script-fn+ title conf/user-config-path conf/user-scripts-path relative-path))
+                          :src (await (script-fn+ title conf/user-config-path (path/join conf/user-joyride-path "src") relative-path))
                           ;; fallback for backwards compatibility
-                          (script-fn+ title conf/user-config-path conf/user-scripts-path relative-path))
-          function (function))))))
+                          (await (script-fn+ title conf/user-config-path conf/user-scripts-path relative-path)))
+          function (await (function)))))))
 
-(defn user-scripts-and-src-menu-conf+
+(defn ^:async user-scripts-and-src-menu-conf+
   "User menu configuration that includes both scripts and src files"
   [title more-menu-items create-activate-fn create-hello-fn]
-  (p/let [user-files (find-user-scripts-and-src-uris+)
-          all-scripts (concat (:scripts user-files) (:src user-files))
-          scripts (map (fn [^js uri]
-                         (->> uri
-                              (.-fsPath)
-                              path/basename))
-                       all-scripts)
-          create-activate-script? (and create-activate-fn
-                                       (not (some #(= % "user_activate.cljs") scripts)))
-          create-hello-script? (and create-hello-fn
-                                    (or (empty? scripts)
-                                        (= scripts '("user_activate.cljs"))))]
+  (let [user-files (await (find-user-scripts-and-src-uris+))
+        all-scripts (concat (:scripts user-files) (:src user-files))
+        scripts (map (fn [^js uri]
+                       (->> uri
+                            (.-fsPath)
+                            path/basename))
+                     all-scripts)
+        create-activate-script? (and create-activate-fn
+                                     (not (some #(= % "user_activate.cljs") scripts)))
+        create-hello-script? (and create-hello-fn
+                                  (or (empty? scripts)
+                                      (= scripts '("user_activate.cljs"))))]
     {:title title
      :more-menu-items (cond-> []
                         create-activate-script? (conj {:label (menu-label-with-icon
@@ -400,27 +399,27 @@
          :file-path file-path}
         (throw (ex-info (str "Invalid namespace or file path: `" input "`") input))))))
 
-(defn create-file-safely+
+(defn ^:async create-file-safely+
   "Creates a file only if it doesn't already exist.
    Returns a Promise that rejects if the file already exists."
   [^js file-uri content]
-  (p/let [exists? (utils/path-or-uri-exists?+ file-uri)]
+  (let [exists? (await (utils/path-or-uri-exists?+ file-uri))]
     (if exists?
-      (p/rejected (ex-info (str "File already exists: " (.-fsPath file-uri))
-                           {:file-path (.-fsPath file-uri)}))
-      (vscode/workspace.fs.writeFile file-uri (.encode (js/TextEncoder.) content)))))
+      (throw (ex-info (str "File already exists: " (.-fsPath file-uri))
+                      {:file-path (.-fsPath file-uri)}))
+      (await (vscode/workspace.fs.writeFile file-uri (.encode (js/TextEncoder.) content))))))
 
-(defn create-and-open-user-file+
+(defn ^:async create-and-open-user-file+
   "Creates a new user file (script or src) and opens it in the editor"
   [file-type]
-  (p/let [input (vscode/window.showInputBox
-                 #js {:title (str "Create User `" (name file-type) "/` File")
-                      :placeHolder "E.g. the-thing, or the_thing.cljs"
-                      :prompt (str "Enter a namespace or file path. Will be created in, and opeed from: `"
-                                   (case file-type
-                                     :scripts (conf/user-abs-scripts-path)
-                                     (conf/user-abs-src-path))
-                                   "/`.")})]
+  (let [input (await (vscode/window.showInputBox
+                      #js {:title (str "Create User `" (name file-type) "/` File")
+                           :placeHolder "E.g. the-thing, or the_thing.cljs"
+                           :prompt (str "Enter a namespace or file path. Will be created in, and opeed from: `"
+                                        (case file-type
+                                          :scripts (conf/user-abs-scripts-path)
+                                          (conf/user-abs-src-path))
+                                        "/`.")}))]
     (when-let [parsed (parse-namespace-and-filename input)]
       (let [{:keys [the-ns file-path]} parsed
             template (case file-type
@@ -431,12 +430,11 @@
                         (conf/user-abs-src-path))
             full-path (path/join base-path file-path)
             file-uri (vscode/Uri.file full-path)]
-        (p/-> (p/do (vscode/workspace.fs.createDirectory (vscode/Uri.file (path/dirname full-path)))
-                    (create-file-safely+ file-uri template))
-              (p/then (fn [_]
-                        (p/-> (vscode/workspace.openTextDocument file-uri)
-                              (vscode/window.showTextDocument
-                               #js {:preview false :preserveFocus false})))))))))
+        (await (vscode/workspace.fs.createDirectory (vscode/Uri.file (path/dirname full-path))))
+        (await (create-file-safely+ file-uri template))
+        (let [document (await (vscode/workspace.openTextDocument file-uri))]
+          (await (vscode/window.showTextDocument document
+                                                 #js {:preview false :preserveFocus false})))))))
 
 (defn run-workspace-script+
   ([]
@@ -474,15 +472,16 @@
    :function #(create-and-open-user-file+ :src)
    :detail (str "Will be created in `" (conf/user-abs-src-path) "/`.")})
 
-(defn open-user-joyride-directory+
+(defn ^:async open-user-joyride-directory+
   "Opens the user Joyride directory in a new VS Code window"
   []
-  (-> (p/let [joyride-path (conf/user-abs-joyride-path)
-              joyride-uri (vscode/Uri.file joyride-path)]
-        (vscode/commands.executeCommand "vscode.openFolder" joyride-uri true))
-      (p/catch (fn [error]
-                 (output/append-line-other-err! (str "Failed to open User Joyride directory: " (.-message error)))
-                 (utils/show-message-offering-output! vscode/window.showErrorMessage "Failed to open User Joyride directory: ")))))
+  (try
+    (let [joyride-path (conf/user-abs-joyride-path)
+          joyride-uri (vscode/Uri.file joyride-path)]
+      (await (vscode/commands.executeCommand "vscode.openFolder" joyride-uri true)))
+    (catch :default error
+      (output/append-line-other-err! (str "Failed to open User Joyride directory: " (.-message error)))
+      (utils/show-message-offering-output! vscode/window.showErrorMessage "Failed to open User Joyride directory: "))))
 
 (def open-user-joyride-directory-menu-item
   {:label (menu-label-with-icon "Open User Joyride Directory in New Window" "folder")

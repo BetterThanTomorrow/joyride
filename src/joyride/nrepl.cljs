@@ -13,7 +13,6 @@
    [joyride.utils :refer [cljify]]
    [joyride.vscode-utils :refer [canceled? info warn error]]
    [joyride.who-tracking :as who-tracking]
-   [promesa.core :as p]
    [sci.core :as sci]
    [sci.ctx-store :as store]
    [clojure.pprint :as pp]
@@ -302,10 +301,30 @@
   "Sets the nREPL server's when-context to `running?`. Returns `nil` without waiting. A failure is logged,
    unless VS Code canceled the call, as it does at shutdown."
   [running?]
-  (-> (p/do (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning running?))
-      (p/catch (fn [e]
-                 (when-not (canceled? e)
-                   (js/console.error "Joyride: Could not set the nREPL server's when-context:" e)))))
+  (-> (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning running?)
+      (.catch (fn [e]
+                (when-not (canceled? e)
+                  (js/console.error "Joyride: Could not set the nREPL server's when-context:" e)))))
+  nil)
+
+(defn- on-server-listening!
+  "Announces the listening `server`, writes its port file under `root-path`, and calls `resolve` with its port,
+   also when the port file can't be written. Returns `nil`."
+  [^js server root-path resolve]
+  (let [addr (-> server (.address))
+        port (-> addr .-port)
+        host (-> addr .-address)]
+    (output/append-line-other-out!
+     (str "nREPL server started on port " port "on host "
+          host " - nrepl://" host ":" port))
+    (-> (vscode/workspace.fs.writeFile
+         (port-file-uri root-path)
+         (-> (new js/TextEncoder) (.encode (str port))))
+        (.then (fn [_]
+                 (resolve port))
+               (fn [error]
+                 (resolve port)
+                 (warn "Could not write port file" error)))))
   nil)
 
 (defn- start-server'+
@@ -332,7 +351,7 @@
                  (debug "Process exit, removing port file")
                  (remove-port-file+ (port-file-uri))))
 
-    (p/create
+    (js/Promise.
      (fn [resolve _reject]
        (let [nrepl-host-address (-> (vscode/workspace.getConfiguration "joyride")
                                     (.get "nreplHostAddress"))]
@@ -345,19 +364,7 @@
                       port
                       nrepl-host-address
                       (fn []
-                        (let [addr (-> server (.address))
-                              port (-> addr .-port)
-                              host (-> addr .-address)]
-                          (output/append-line-other-out!
-                           (str "nREPL server started on port " port "on host "
-                                host " - nrepl://" host ":" port))
-                          (-> (vscode/workspace.fs.writeFile
-                               (port-file-uri root-path)
-                               (-> (new js/TextEncoder) (.encode (str port))))
-                              (p/handle (fn [_result error]
-                                          (resolve port)
-                                          (when error
-                                            (warn "Could not write port file" error))))))))
+                        (on-server-listening! server root-path resolve)))
              (.on server "error"
                   (fn [e]
                     (set-running-context! false)
@@ -370,7 +377,7 @@
     (start-server'+ opts)
     (do
       (info "The nREPL server is already running")
-      (p/rejected (js/Error. "The nREPL server is already running" {})))))
+      (js/Promise.reject (js/Error. "The nREPL server is already running" {})))))
 
 (defn- clean-up-stopped-server!
   "Forgets the closed `server`, starts clearing its when-context, removes its port file, and calls `resolve`
@@ -379,33 +386,33 @@
   (swap! !db dissoc ::server)
   (set-running-context! false)
   (-> (remove-port-file+ (::root-path @!db))
-      (p/catch (fn [e]
-                 (warn "Could not remove the nREPL port file" e)))
-      (p/then (fn [_]
-                (swap! !db dissoc ::root-path)
-                (output/append-other-out! "nREPL server stopped")
-                (resolve server)))
-      (p/catch reject))
+      (.catch (fn [e]
+                (warn "Could not remove the nREPL port file" e)))
+      (.then (fn [_]
+               (swap! !db dissoc ::root-path)
+               (output/append-other-out! "nREPL server stopped")
+               (resolve server)))
+      (.catch reject))
   nil)
 
-(defn stop-server+
+(defn ^:async stop-server+
   "Stops the nREPL server and ends its open connections, which the server waits for before it
    closes. Resolves to the server once its port file is removed."
   []
-  (p/let [stopped+ (p/create (fn [resolve reject]
-                               (if (server-running?)
-                                 (let [server (::server @!db)]
-                                   (debug "nREPL stop-server")
-                                   (.close server
-                                           (fn []
-                                             (clean-up-stopped-server! server resolve reject)))
-                                   (doseq [^node-net/Socket socket (::sockets @!db)]
-                                     (.destroy socket)))
-                                 (do (output/append-other-err! "There is no nREPL Server running")
-                                     (reject (js/Error. "There is no nREPL Server running"))))))]
+  (let [stopped (await (js/Promise. (fn [resolve reject]
+                                      (if (server-running?)
+                                        (let [server (::server @!db)]
+                                          (debug "nREPL stop-server")
+                                          (.close server
+                                                  (fn []
+                                                    (clean-up-stopped-server! server resolve reject)))
+                                          (doseq [^node-net/Socket socket (::sockets @!db)]
+                                            (.destroy socket)))
+                                        (do (output/append-other-err! "There is no nREPL Server running")
+                                            (reject (js/Error. "There is no nREPL Server running")))))))]
     (sci/alter-var-root sci/print-fn (constantly *print-fn*))
     (sci/alter-var-root sci/print-err-fn (constantly *print-err-fn*))
-    stopped+))
+    stopped))
 
 (defn enable-message-logging! []
   (swap! !db ::log-messages? true))
@@ -415,6 +422,6 @@
 
 (comment
   (-> (start-server+ {:root-path "/Users/pez/Projects/joyride/playground" #_"/hello-joyride"})
-      (p/catch #(js/console.error %)))
+      (.catch #(js/console.error %)))
   (stop-server+)
   (server-running?))
