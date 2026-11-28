@@ -34,25 +34,28 @@
 (defn workspace-root []
   vscode/workspace.rootPath)
 
-(defn show-message-offering-output+
-  "Shows `message` with `show-message`, such as `vscode/window.showErrorMessage`, and a button that reveals where Joyride's output went."
+(defn show-message-offering-output!
+  "Shows `message` with `show-message`, such as `vscode/window.showErrorMessage`, and a button that reveals where Joyride's output went. Returns `nil` without waiting for the answer."
   [show-message message]
-  (.then (show-message message "Reveal output")
-         (fn [choice]
-           (when choice
-             (output/reveal!)))))
+  (-> (show-message message "Reveal output")
+      (.then (fn [choice]
+               (when choice
+                 (output/reveal!))))
+      (.catch (fn [e]
+                (js/console.error "Joyride: Could not show the message:" e))))
+  nil)
 
 (defn info [title & xs]
   (output/append-line-other-err! (str title "\n" (str/join " " (mapv str xs))))
-  (show-message-offering-output+ vscode/window.showInformationMessage title))
+  (show-message-offering-output! vscode/window.showInformationMessage title))
 
 (defn warn [title & xs]
   (output/append-line-other-err! (str title "\n" (str/join " " (mapv str xs))))
-  (show-message-offering-output+ vscode/window.showWarningMessage title))
+  (show-message-offering-output! vscode/window.showWarningMessage title))
 
 (defn error [title & xs]
   (output/append-line-other-err! (str title "\n" (str/join " " (mapv str xs))))
-  (show-message-offering-output+ vscode/window.showErrorMessage (str/join " " (mapv str xs))))
+  (show-message-offering-output! vscode/window.showErrorMessage (str/join " " (mapv str xs))))
 
 (defn extension-path []
   (-> ^js (:extension-context @db/!app-db)

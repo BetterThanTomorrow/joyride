@@ -124,7 +124,7 @@
    reveal it, without waiting for the answer."
   [title script-path message who]
   (output/append-line-other-err! (str title " Failed: " script-path (some->> message (str " "))) {:output/who who})
-  (utils/show-message-offering-output+ vscode/window.showErrorMessage (str title " error"))
+  (utils/show-message-offering-output! vscode/window.showErrorMessage (str title " error"))
   nil)
 
 (defn- eval-script+
@@ -174,7 +174,7 @@
                   (let [message (or (ex-message error) (.-message error) (str error))
                         headline (str title " Failed: " script-path " " message)]
                     (output/append-line-other-err! headline)
-                    (utils/show-message-offering-output+ vscode/window.showErrorMessage (str title " error"))))))))
+                    (utils/show-message-offering-output! vscode/window.showErrorMessage (str title " error"))))))))
 
 (defn run-or-open-workspace-script-args [menu-conf-or-title+]
   [menu-conf-or-title+
@@ -482,7 +482,7 @@
         (vscode/commands.executeCommand "vscode.openFolder" joyride-uri true))
       (p/catch (fn [error]
                  (output/append-line-other-err! (str "Failed to open User Joyride directory: " (.-message error)))
-                 (utils/show-message-offering-output+ vscode/window.showErrorMessage "Failed to open User Joyride directory: ")))))
+                 (utils/show-message-offering-output! vscode/window.showErrorMessage "Failed to open User Joyride directory: ")))))
 
 (def open-user-joyride-directory-menu-item
   {:label (menu-label-with-icon "Open User Joyride Directory in New Window" "folder")

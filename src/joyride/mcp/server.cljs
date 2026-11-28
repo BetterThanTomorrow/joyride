@@ -77,7 +77,10 @@
 (defn register-with-cursor! [^js context]
   (p/let [server-state (vscode-mcp/register-with-cursor!+ (build-lifecycle-config context))]
     (when-let [registration-error (:lifecycle/registration-error server-state)]
-      (vscode/window.showInformationMessage (register-failure-message registration-error)))
+      (-> (vscode/window.showInformationMessage (register-failure-message registration-error))
+          (.catch (fn [e]
+                    (js/console.error "Joyride: Could not show the message:" e))))
+      nil)
     server-state))
 
 (defn stop!

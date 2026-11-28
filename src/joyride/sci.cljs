@@ -282,19 +282,22 @@
 
 (defn- echo-result!
   "Appends `res` to Joyride's output, with the output `context`. A promise is appended when it settles,
-   as `#<Promise …>` within the `joyride.lm` result limits, or as its rejection."
+   as `#<Promise …>` within the `joyride.lm` result limits, or as its rejection. Returns `nil` without waiting."
   [res context]
   (let [{:keys [fallback-length fallback-level] :as opts} (print-fallback-opts)]
     (if (instance? js/Promise res)
-      (.then res
-             (fn [v]
-               (output/append-promise-result! (printing/value->str v (assoc opts
-                                                                            :print-length fallback-length
-                                                                            :print-level fallback-level))
-                                              context))
-             (fn [e]
-               (output/append-line-eval-err! (printing/error-message e) context)))
-      (output/append-eval-result! (printing/value->str res opts) context))))
+      (-> res
+          (.then (fn [v]
+                   (output/append-promise-result! (printing/value->str v (assoc opts
+                                                                                :print-length fallback-length
+                                                                                :print-level fallback-level))
+                                                  context))
+                 (fn [e]
+                   (output/append-line-eval-err! (printing/error-message e) context)))
+          (.catch (fn [e]
+                    (js/console.error "Joyride: Could not echo the result:" e))))
+      (output/append-eval-result! (printing/value->str res opts) context))
+    nil))
 
 (defn- call-echoing-error!
   "Calls `f`. Appends what it throws to Joyride's output, with the output `context`, and rethrows it."

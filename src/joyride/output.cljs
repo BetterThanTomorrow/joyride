@@ -506,7 +506,8 @@
                (.then identity
                       (fn [e]
                         (js/console.warn "Joyride: Could not open the output file:" (.-message e)))))
-      :else (show-terminal!))))
+      :else (show-terminal!))
+    nil))
 
 (defn output-terminal
   "Returns the Joyride Output terminal, created when missing, with the held messages written to it."

@@ -9,7 +9,8 @@
             [cljs.test :refer [async deftest is use-fixtures]]
             [joyride.integrations.calva :as calva]
             [joyride.output :as output]
-            [joyride.scripts-handler :as scripts-handler]))
+            [joyride.scripts-handler :as scripts-handler]
+            [joyride.vscode-utils :as vscode-utils]))
 
 (def ^:private !calva-state (atom nil))
 
@@ -133,3 +134,31 @@
           (.finally (fn []
                       (fs/rmSync base-path #js {:recursive true})
                       (done)))))))
+
+(deftest notifications-return-without-waiting
+  (let [!shown (atom [])
+        window vscode/window
+        show-information-message (.-showInformationMessage window)
+        show-warning-message (.-showWarningMessage window)
+        show-error-message (.-showErrorMessage window)
+        other-err output/append-line-other-err!
+        pending (fn [message & _]
+                  (swap! !shown conj message)
+                  (js/Promise. (fn [_resolve _reject])))]
+    (set! (.-showInformationMessage window) pending)
+    (set! (.-showWarningMessage window) pending)
+    (set! (.-showErrorMessage window) pending)
+    (set! output/append-line-other-err! (fn ([_]) ([_ _])))
+    (try
+      (is (= [nil nil nil]
+             [(vscode-utils/info "Info title" "info detail")
+              (vscode-utils/warn "Warn title" "warn detail")
+              (vscode-utils/error "Error title" "error detail")])
+          "info, warn and error return nil while their notifications are still showing")
+      (is (= ["Info title" "Warn title" "error detail"] @!shown)
+          "Each shows its notification")
+      (finally
+        (set! (.-showInformationMessage window) show-information-message)
+        (set! (.-showWarningMessage window) show-warning-message)
+        (set! (.-showErrorMessage window) show-error-message)
+        (set! output/append-line-other-err! other-err)))))

@@ -167,7 +167,9 @@
                                (send-fn request {"ex" (error-str rejected)
                                                  "ns" (str @sci/ns)
                                                  "status" ["done"]})))
-                     (.finally end!)))
+                     (.finally end!)
+                     (.catch (fn [e]
+                               (js/console.error "Joyride: Could not answer the nREPL evaluation:" e)))))
                (send-result! v false)))
            (catch :default e
              (sci/alter-var-root sci/*e (constantly e))
@@ -179,7 +181,8 @@
                                  "status" ["done"]})))
            (finally
              (when-not @!pending-promise?
-               (end!)))))))
+               (end!))))
+      nil)))
 
 (defn handle-eval [{:keys [ns sci-ctx] :as request} send-fn]
   (do-handle-eval (assoc request :ns (or (when ns

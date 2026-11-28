@@ -67,20 +67,17 @@
 
 (defn sync-guide-background!
   "Non-blocking sync of guide from GitHub. Writes to target-path if successful.
-   Returns promise resolving to {:status :success/:failed :source ...}"
+   Returns `nil` without waiting."
   [extension-context file-path target-path]
   (-> (p/let [result (fetch-agent-guide extension-context file-path)]
         (if (= (:type result) "success")
           (p/let [target-uri (vscode/Uri.file target-path)
                   _ (vscode/workspace.fs.writeFile target-uri (.encode (js/TextEncoder.) (:content result)))]
-            (js/console.log "Background guide sync SUCCESS:" file-path "from" (:source result))
-            {:status :success :source (:source result)})
-          (do
-            (js/console.warn "Background guide sync FAILED:" file-path (:message result))
-            {:status :failed :error (:message result)})))
+            (js/console.log "Background guide sync SUCCESS:" file-path "from" (:source result)))
+          (js/console.warn "Background guide sync FAILED:" file-path (:message result))))
       (p/catch (fn [error]
-                 (js/console.error "Background guide sync ERROR:" file-path (.-message error))
-                 {:status :failed :error (.-message error)}))))
+                 (js/console.error "Background guide sync ERROR:" file-path (.-message error)))))
+  nil)
 
 (defn sync-all-guides-background!
   "Sync all guides in background after activation completes.

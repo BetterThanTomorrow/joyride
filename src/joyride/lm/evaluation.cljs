@@ -185,15 +185,17 @@
 
 (defn- log-unechoed-rejection!
   "Hands the rejection of `value`, when it is a thenable the echo doesn't follow, to Calva's output
-   subscribers, with the evaluation's output `context`."
+   subscribers, with the evaluation's output `context`. Returns `nil` without waiting."
   [value context]
   (when (unechoed-thenable? value)
-    (.then value
-           nil
-           (fn [e]
-             (output/log-for-subscribers! :output.category/evaluation-error-output
-                                          (printing/error-message e)
-                                          context)))))
+    (-> (js/Promise.resolve value)
+        (.catch (fn [e]
+                  (output/log-for-subscribers! :output.category/evaluation-error-output
+                                               (printing/error-message e)
+                                               context)))
+        (.catch (fn [e]
+                  (js/console.error "Joyride: Could not log the evaluation's rejection:" e)))))
+  nil)
 
 (defn- execute-sync [{:keys [code ns who]} capture {:evaluation/keys [context end!]}]
   (try
