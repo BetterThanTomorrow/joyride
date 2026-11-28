@@ -8,8 +8,10 @@
             [cljs.test :refer [async deftest is use-fixtures]]
             [joyride.integrations.calva :as calva]
             [joyride.nrepl :as nrepl]
+            [joyride.output :as output]
             [joyride.sci :as jsci]
             [joyride.when-contexts :as when-contexts]
+            [sci.core :as sci]
             [sci.ctx-store :as store]))
 
 (def ^:private !calva-state (atom nil))
@@ -95,23 +97,30 @@
 (defn- stop-stand-in-server+
   "Stops a stand-in nREPL server, whose port file is under `root`, while setting a when-context rejects.
    Resolves to `:resolved` or `:rejected` for how `stop-server+` settled, or to `:unsettled` after a second.
-   Puts nREPL's state and its when-context back afterwards."
+   Puts nREPL's state, its when-context, SCI's print functions and Joyride Output back afterwards."
   [root]
   (let [db-before @nrepl/!db
         running? (nrepl/server-running?)
-        set-context when-contexts/set-context!+]
+        set-context when-contexts/set-context!+
+        print-fn @sci/print-fn
+        print-err-fn @sci/print-err-fn
+        append-other-out output/append-other-out!]
     (-> (set-context ::when-contexts/joyride.isNReplServerRunning true)
         (.then (fn [_]
                  (swap! nrepl/!db assoc
                         ::nrepl/server #js {:close (fn [on-closed] (js/setTimeout on-closed 0))}
                         ::nrepl/sockets #{}
                         ::nrepl/root-path root)
+                 (set! output/append-other-out! (fn ([_]) ([_ _])))
                  (set! when-contexts/set-context!+ (fn [_k _v]
                                                      (js/Promise.reject (js/Error. "when-context failed"))))
                  (js/Promise.race [(.then (nrepl/stop-server+) (constantly :resolved) (constantly :rejected))
                                    (js/Promise. (fn [resolve] (js/setTimeout #(resolve :unsettled) 1000)))])))
         (.finally (fn []
                     (set! when-contexts/set-context!+ set-context)
+                    (set! output/append-other-out! append-other-out)
+                    (sci/alter-var-root sci/print-fn (constantly print-fn))
+                    (sci/alter-var-root sci/print-err-fn (constantly print-err-fn))
                     (reset! nrepl/!db db-before)
                     (.catch (set-context ::when-contexts/joyride.isNReplServerRunning (boolean running?)) identity))))))
 
