@@ -5,7 +5,8 @@
                                  :unused-value {:level :off}
                                  :deprecated-var {:level :off}
                                  :joyride/dropped-promise {:level :warning}}}}
-  (:require ["vscode" :as vscode]
+  (:require ["fs" :as fs]
+            ["vscode" :as vscode]
             [cljs.test :refer [deftest is]]
             [promesa.core :as p]))
 
@@ -129,6 +130,7 @@
   (vscode/commands.executeCommand "setContext" "a" true) ; R
   (.showInformationMessage vscode/window "hi") ; R
   (vscode/workspace.fs.delete "x") ; R
+  (fs/promises.rm "x") ; R
   nil)
 
 (defn js-promise []

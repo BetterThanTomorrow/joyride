@@ -52,9 +52,10 @@
   (= "p" (namespace sym)))
 
 (defn- thenable-sym?
-  "Returns true when `sym` calls a VS Code method that returns a thenable: one in `:joyride/thenable-methods`, or a `workspace.fs.` method."
+  "Returns true when `sym` calls a method that returns a thenable: a VS Code method in `:joyride/thenable-methods`, a `workspace.fs.` method, or one of Node's `fs.promises` fns."
   [config sym]
   (or (str/includes? (name sym) "workspace.fs.")
+      (str/includes? (name sym) "promises.")
       (contains? (:joyride/thenable-methods config) (method-name sym))))
 
 (defn- promise-sym?

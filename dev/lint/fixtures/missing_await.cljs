@@ -2,7 +2,8 @@
   "Lines ending in `; R` get a `:joyride/missing-await` finding."
   {:clj-kondo/config '{:linters {:misplaced-async-metadata {:level :off}
                                  :joyride/missing-await {:level :warning}}}}
-  (:require ["vscode" :as vscode]
+  (:require ["fs" :as fs]
+            ["vscode" :as vscode]
             [promesa.core :as p]
             [sci.core :as sci]))
 
@@ -61,6 +62,12 @@
 
 (defn ^:async fs-returned+ [uri]
   (vscode/workspace.fs.readFile uri)) ; R
+
+(defn ^:async node-fs-returned+ [path]
+  (fs/promises.rm path #js {:force true})) ; R
+
+(defn ^:async node-fs-awaited+ [path]
+  (await (fs/promises.rm path #js {:force true})))
 
 (defn ^:async commands+ []
   (vscode/commands.executeCommand "x") ; R
