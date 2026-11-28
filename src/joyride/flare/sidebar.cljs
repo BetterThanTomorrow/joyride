@@ -3,6 +3,7 @@
    ["vscode" :as vscode]
    [joyride.db :as db]
    [joyride.flare.panel :as panel]
+   [joyride.output :as output]
    [joyride.when-contexts :as when-contexts]))
 
 (def sidebar-keys #{:sidebar-1 :sidebar-2 :sidebar-3 :sidebar-4 :sidebar-5})
@@ -114,8 +115,10 @@
         (swap! db/!app-db assoc-in [:flare-sidebar-views sidebar-slot :pending-flare]
                {:key key :options flare-options})
         (when reveal?
-          (vscode/commands.executeCommand (str "joyride.flare.sidebar-" sidebar-slot ".focus")
-                                          preserve-focus?))
+          (-> (vscode/commands.executeCommand (str "joyride.flare.sidebar-" sidebar-slot ".focus")
+                                              preserve-focus?)
+              (.catch (fn [e]
+                        (output/append-line-other-err! (str "Could not reveal the sidebar flare: " (.-message e)))))))
         promise)
       ;; View exists or we're in the else branch
       (let [existing-handler (:message-handler sidebar-data)]

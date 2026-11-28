@@ -298,6 +298,14 @@
 (defn server-running? []
   (when-contexts/context ::when-contexts/joyride.isNReplServerRunning))
 
+(defn- set-running-context!
+  "Sets the nREPL server's when-context to `running?`. Returns `nil` without waiting."
+  [running?]
+  (-> (p/do (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning running?))
+      (p/catch (fn [e]
+                 (js/console.error "Joyride: Could not set the nREPL server's when-context:" e))))
+  nil)
+
 (defn- start-server'+
   "Start nREPL server. Accepts options either as JS object or Clojure map."
   [js-or-clj-opts]
@@ -330,8 +338,7 @@
            (let [server (node-net/createServer
                          (partial on-connect {:sci-ctx ctx}))]
              (swap! !db assoc ::server server)
-             (p/do
-               (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning true))
+             (set-running-context! true)
              (.listen server
                       port
                       nrepl-host-address
@@ -351,7 +358,7 @@
                                             (warn "Could not write port file" error))))))))
              (.on server "error"
                   (fn [e]
-                    (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning false)
+                    (set-running-context! false)
                     (.close server)
                     (error "Problems with the nREPL server connection:" e))))
            (error "Invalid host address" "Check setting `joyride.nreplHostAddress`")))))))
@@ -363,6 +370,26 @@
       (info "The nREPL server is already running")
       (p/rejected (js/Error. "The nREPL server is already running" {})))))
 
+(defn- clean-up-stopped-server!
+  "Forgets the closed `server`, clears its when-context, removes its port file, and calls `resolve` with it.
+   When clearing the when-context fails, that is logged, and the port file is removed anyway. Calls `reject`
+   when the rest fails. Returns `nil`."
+  [server resolve reject]
+  (swap! !db dissoc ::server)
+  (-> (p/do (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning false))
+      (p/catch (fn [e]
+                 (js/console.error "Joyride: Could not clear the nREPL server's when-context:" e)))
+      (p/then (fn [_]
+                (remove-port-file+ (::root-path @!db))))
+      (p/catch (fn [e]
+                 (warn "Could not remove the nREPL port file" e)))
+      (p/then (fn [_]
+                (swap! !db dissoc ::root-path)
+                (output/append-other-out! "nREPL server stopped")
+                (resolve server)))
+      (p/catch reject))
+  nil)
+
 (defn stop-server+
   "Stops the nREPL server and ends its open connections, which the server waits for before it
    closes. Resolves to the server once its port file is removed."
@@ -373,16 +400,7 @@
                                    (debug "nREPL stop-server")
                                    (.close server
                                            (fn []
-                                             (swap! !db dissoc ::server)
-                                             (p/do
-                                               (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning false)
-                                               (-> (remove-port-file+ (::root-path @!db))
-                                                   (p/catch (fn [e]
-                                                              (warn "Could not remove the nREPL port file" e)))
-                                                   (p/then (fn []
-                                                             (swap! !db dissoc ::root-path)
-                                                             (output/append-other-out! "nREPL server stopped")
-                                                             (resolve server)))))))
+                                             (clean-up-stopped-server! server resolve reject)))
                                    (doseq [^node-net/Socket socket (::sockets @!db)]
                                      (.destroy socket)))
                                  (do (output/append-other-err! "There is no nREPL Server running")

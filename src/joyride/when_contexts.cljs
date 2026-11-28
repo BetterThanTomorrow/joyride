@@ -29,15 +29,18 @@
                             k)]))
 
 (defn set-flare-content-context!
-  "Set the isActive context for a flare slot"
+  "Set the isActive context for a flare slot. Returns `nil` without waiting."
   [slot has-content?]
-  (case slot
-    1 (set-context!+ ::joyride.flare.sidebar-1.isActive has-content?)
-    2 (set-context!+ ::joyride.flare.sidebar-2.isActive has-content?)
-    3 (set-context!+ ::joyride.flare.sidebar-3.isActive has-content?)
-    4 (set-context!+ ::joyride.flare.sidebar-4.isActive has-content?)
-    5 (set-context!+ ::joyride.flare.sidebar-5.isActive has-content?)
-    (throw (ex-info "Invalid flare slot" {:slot slot}))))
+  (-> (case slot
+        1 (set-context!+ ::joyride.flare.sidebar-1.isActive has-content?)
+        2 (set-context!+ ::joyride.flare.sidebar-2.isActive has-content?)
+        3 (set-context!+ ::joyride.flare.sidebar-3.isActive has-content?)
+        4 (set-context!+ ::joyride.flare.sidebar-4.isActive has-content?)
+        5 (set-context!+ ::joyride.flare.sidebar-5.isActive has-content?)
+        (throw (ex-info "Invalid flare slot" {:slot slot})))
+      (.catch (fn [e]
+                (js/console.error "Joyride: Could not set the flare slot's when-context:" e))))
+  nil)
 
 (defn initialize-flare-contexts!
   "Initialize all flare content contexts, except slot 1, to false"

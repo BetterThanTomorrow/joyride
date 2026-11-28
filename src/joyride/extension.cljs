@@ -117,7 +117,9 @@
 
   (let [{:keys [extension-context]} @db/!app-db]
     (register-commands! extension-context)
-    (when-contexts/set-context!+ ::when-contexts/joyride.isActive true)
+    (-> (when-contexts/set-context!+ ::when-contexts/joyride.isActive true)
+        (p/catch (fn [e]
+                   (js/console.error "Joyride: Could not set the isActive when-context" e))))
     (when-contexts/initialize-flare-contexts!)
     (flare-sidebar/register-flare-provider! 1)
     (doseq [lm-disposable (lm/register-tools!)]
@@ -125,7 +127,9 @@
       (.push (.-subscriptions ^js extension-context) lm-disposable))
     (lm-docs/sync-all-guides-background! extension-context)
     (mcp-server/init-cursor-mcp-when-contexts!)
-    (mcp-server/maybe-start!+ extension-context)
+    (-> (mcp-server/maybe-start!+ extension-context)
+        (p/catch (fn [e]
+                   (js/console.error "Joyride: Error while starting the MCP server" e))))
     (when context (-> (content-utils/maybe-create-user-project+)
                       (p/catch
                        (fn [e]
@@ -138,6 +142,9 @@
                                   (life-cycle/maybe-run-init-script+ #(scripts-handler/run-workspace-script+ % "joyride")
                                                                      (:workspace (life-cycle/init-scripts))))
                                 (output/append-line-other-out! "🟢 Joyride VS Code with Clojure. 🚗💨"))))
+                      (p/catch
+                       (fn [e]
+                         (js/console.error "Joyride: Error while running the init scripts" e)))
                       (p/finally
                        (fn [& _]
                          (swap! db/!app-db assoc :joyride/starting? false)))))
@@ -146,11 +153,15 @@
     api))
 
 (defn ^:export deactivate []
-  (when-contexts/set-context!+ ::when-contexts/joyride.isActive false)
-  (when (nrepl/server-running?)
-    (nrepl/stop-server+))
-  (mcp-server/stop!+)
-  (clear-disposables!+))
+  (-> (js/Promise.allSettled [(when-contexts/set-context!+ ::when-contexts/joyride.isActive false)
+                              (when (nrepl/server-running?)
+                                (nrepl/stop-server+))
+                              (mcp-server/stop!+)
+                              (clear-disposables!+)])
+      (.then (fn [results]
+               (doseq [^js result results
+                       :when (= "rejected" (.-status result))]
+                 (js/console.error "Joyride: Error while deactivating" (.-reason result)))))))
 
 (defn before [done]
   (js/console.log "shadow-cljs before reloading joyride")

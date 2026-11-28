@@ -26,14 +26,17 @@
   (:mcp/server-state @db/!app-db))
 
 (defn sync-cursor-mcp-when-contexts!
-  "Sets the MCP when-contexts from the server's state."
+  "Sets the MCP when-contexts from the server's state. Returns `nil` without waiting."
   []
   (let [{:server/keys [running?]
          :lifecycle/keys [registered-name]} (server-state)]
-    (when-contexts/set-context!+ ::when-contexts/joyride.isMcpServerRunning (boolean running?))
-    (when-contexts/set-context!+ ::when-contexts/joyride.isCursorMcpAvailable (vscode-mcp-cursor/cursor-mcp-available?))
-    (when-contexts/set-context!+ ::when-contexts/joyride.mcpServerRegisteredWithCursor (boolean (and running?
-                                                                                                    registered-name)))))
+    (doseq [[k v] [[::when-contexts/joyride.isMcpServerRunning (boolean running?)]
+                   [::when-contexts/joyride.isCursorMcpAvailable (vscode-mcp-cursor/cursor-mcp-available?)]
+                   [::when-contexts/joyride.mcpServerRegisteredWithCursor (boolean (and running?
+                                                                                        registered-name))]]]
+      (-> (when-contexts/set-context!+ k v)
+          (.catch (fn [e]
+                    (js/console.error "Joyride: Could not set the MCP when-context:" e)))))))
 
 (defn- server-changed!
   "Takes the server's state, as vscode-mcp reports it when it changes."
