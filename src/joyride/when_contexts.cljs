@@ -18,9 +18,11 @@
                                          ::joyride.flare.sidebar-4.isActive false
                                          ::joyride.flare.sidebar-5.isActive false}}))
 
-(defn set-context!+ [k v]
+(defn ^:async set-context!+
+  "Sets the when-context `k` to `v`, in Joyride's store at once and in VS Code when the command settles. A failure, synchronous or not, rejects."
+  [k v]
   (swap! !db assoc-in [:contexts k] v)
-  (vscode/commands.executeCommand "setContext" (name k) v))
+  (await (vscode/commands.executeCommand "setContext" (name k) v)))
 
 (defn context [k]
   (get-in @!db [:contexts (if (string? k)
