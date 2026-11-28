@@ -41,4 +41,5 @@
                                           :joyride/promise-as-test {:level :warning}
                                           :joyride/promise-fn-passed {:level :warning}
                                           :joyride/then-in-async {:level :warning}
-                                          :joyride/missing-plus {:level :warning}}}}}
+                                          :joyride/missing-plus {:level :warning}
+                                          :discouraged-namespace {promesa.core {:message "Joyride's source uses ^:async and await. promesa.core is for scripts."}}}}}}

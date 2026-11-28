@@ -2,7 +2,7 @@
   (:require [cljs.pprint :as pp]
             [cljs.test :refer [deftest is testing]]
             [joyride.printing :as printing]
-            [promesa.core]))
+            [sci.configs.funcool.promesa]))
 
 (def ^:private collision-error "No protocol method IWriter.-write defined for type object: [object Object]")
 

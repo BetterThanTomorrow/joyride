@@ -5,7 +5,6 @@
    ["path" :as path]
    [cljs.test :refer [async deftest is testing]]
    [joyride.mcp.registry :as registry]
-   [promesa.core :as p]
    [vscode-mcp.registry-writer :as writer]))
 
 (deftest enabled?-test
@@ -49,21 +48,21 @@
                      :server/workspace-root "/proj/joyride"
                      :server/workspace-folder "/proj/joyride"
                      :server/port-file-uri #js {:fsPath primary-port}}]
-           (-> (writer/on-started!+ config info)
-               (p/then (fn [_]
-                         (let [entry-file (path/join dir "joyride-ws-abc.json")]
-                           (is (fs/existsSync entry-file))
-                           (when (fs/existsSync entry-file)
-                             (let [doc (js->clj (js/JSON.parse (fs/readFileSync entry-file "utf8"))
-                                                :keywordize-keys true)]
-                               (is (= "joyride-ws-abc" (:name doc)))
-                               (is (= "joyride" (:serverName doc)))
-                               (is (= "ws-abc" (:windowId doc)))
-                               (is (= "/proj/joyride" (:workspaceRoot doc)))
-                               (is (= "127.0.0.1" (get-in doc [:mcp :host])))
-                               (is (= 50541 (get-in doc [:mcp :port])))
-                               (is (= primary-port
-                                      (get-in doc [:mcp :portFilePath]))))))))
-               (p/finally (fn []
-                            (cleanup! dir)
-                            (done)))))))
+           (-> (js/Promise.resolve (writer/on-started!+ config info))
+               (.then (fn [_]
+                        (let [entry-file (path/join dir "joyride-ws-abc.json")]
+                          (is (fs/existsSync entry-file))
+                          (when (fs/existsSync entry-file)
+                            (let [doc (js->clj (js/JSON.parse (fs/readFileSync entry-file "utf8"))
+                                               :keywordize-keys true)]
+                              (is (= "joyride-ws-abc" (:name doc)))
+                              (is (= "joyride" (:serverName doc)))
+                              (is (= "ws-abc" (:windowId doc)))
+                              (is (= "/proj/joyride" (:workspaceRoot doc)))
+                              (is (= "127.0.0.1" (get-in doc [:mcp :host])))
+                              (is (= 50541 (get-in doc [:mcp :port])))
+                              (is (= primary-port
+                                     (get-in doc [:mcp :portFilePath]))))))))
+               (.finally (fn []
+                           (cleanup! dir)
+                           (done)))))))
