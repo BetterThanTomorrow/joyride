@@ -17,7 +17,7 @@ Subsystem contracts, state architecture, and temporal sequences for the Joyride 
 | `joyride.config` | Path resolution: user-dir, workspace-dir |
 | `joyride.lifecycle` | Activation scripts: user_activate, workspace_activate |
 | `joyride.output` | Terminal output: ANSI colors, theme-aware, who-tracking |
-| `joyride.when-contexts` | When-context management: `!db`, `set-context!` |
+| `joyride.when-contexts` | When-context management: `!db`, `set-context!+` |
 | `joyride.nrepl` | nREPL server: `!db`, middleware, bencode |
 | `joyride.flare` | Flare API: panels, sidebars, hiccup, messaging |
 | `joyride.flare.sidebar` | Sidebar provider: webview view registration |
@@ -66,7 +66,7 @@ Subsystem contracts, state architecture, and temporal sequences for the Joyride 
 
 λ disposable_lifecycle_contract.
   push-disposable!(disposable) → appends_to(:disposables @db/!app-db) ∧ context.subscriptions
-  | clear-disposables!() → .dispose()_each ∧ reset_to_[]
+  | clear-disposables!+() → .dispose()_each ∧ reset_to_[]
   | activation_scripts: clear_before_re-run | idempotent_re-activation
   | command_registration: returns_Disposable → push_immediately
   | event_subscriptions: returns_Disposable → push_immediately
@@ -80,7 +80,7 @@ Subsystem contracts, state architecture, and temporal sequences for the Joyride 
 
 λ when_context_contract.
   when-contexts/!db ≡ separate_atom | { context-key → boolean }
-  | set-context!(key value) → vscode.commands.executeCommand("setContext" key value)
+  | set-context!+(key value) → vscode.commands.executeCommand("setContext" key value)
                              ∧ swap!(when-contexts/!db assoc key value)
   | timing_invariant: set_context BEFORE creating_dependent_resources
   | sidebar_views: set_when_context_true → THEN_create_webview_provider

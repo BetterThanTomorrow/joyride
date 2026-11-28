@@ -16,9 +16,12 @@ applyTo: 'src/joyride/**,test/joyride/**'
 
 ## Async Convention
 
-- Extension source code: `promesa.core` (`p/let`, `p/do`, `p/chain`)
+- Extension source code: ClojureScript's `^:async` fns and `await`, with `try`/`catch` for failures. `src` and `test` don't require `promesa.core`, and clj-kondo reports it when they do.
+- A fn that returns a promise has a `+` name, and returns a promise on all its paths, or on none.
+- An `^:async` fn awaits the promises whose results it needs, and puts a `.catch` on the ones it starts without waiting. A notification that only tells someone something is started, never awaited or returned.
+- `binding`, `sci/binding` and `sci/with-bindings` wrap synchronous code only: bind, evaluate, leave the binding, then await.
 - User scripts: SCI async/await (`^:async` + `await`) — Promesa only for advanced combinators
-- Never mix paradigms within a module
+- The promise checks in `.clj-kondo/hooks/promises.clj` report a missing `await`, an `await` inside a binding, a dropped promise, a promise used as a truth value, a promise fn handed to `swap!` and the like, a `.then` where `await` would do, and a fn returning a promise without its `+`. A wrong report is silenced with `#_{:clj-kondo/ignore [:joyride/<type>]}` on the whole `defn`. An annotation on a form inside it doesn't reach the hook's findings.
 
 ## State Management
 

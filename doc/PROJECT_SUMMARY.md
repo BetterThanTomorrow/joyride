@@ -211,7 +211,7 @@ const isActive = joyride.getContextValue('joyride.isActive');
 
 ### Functional Data-Oriented Design
 - Immutable data structures with `atom` for state management
-- Promise-based async operations using Promesa
+- Async operations with ClojureScript's `^:async` and `await`. Promesa is there for scripts.
 - Namespace-based code organization following Clojure conventions
 - Minimal mutable state, concentrated in `db.cljs`
 

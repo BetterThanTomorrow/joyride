@@ -50,6 +50,14 @@ To run the tests in another VS Code-like editor, such as Cursor, give its execut
 
 You can also run tests from the [development](#development) extension host. However, the test suite is designed to run with a special environment, to give it control over the user script content. This environment is set as part of the test run when run from the command line. If you run the tests from the REPL, some of them might not work, and _some of them might even mess with your user scripts content_. It's our recommendation to only run specific tests from the REPL and to use the command line for the full suite.
 
+## Lint
+
+`clojure -M:lint` (or `bb lint`) lints `src` and `test`, and CI runs it too. It fails on any finding, info level included, so keep it clean.
+
+Besides clj-kondo's own linters, a hook in `.clj-kondo/hooks/promises.clj` checks how the source handles promises: a missing `await`, a dropped promise, a fn that returns a promise without its `+`, and a few more. The [source conventions](.github/instructions/joyride-source-conventions.instructions.md) say what it expects. Each check has a fixture in `dev/lint/fixtures`, and `clojure -M:lint` checks those too. Calva shows the hook's findings as you type.
+
+NB: After you change the hook, restart clojure-lsp (**Calva: Restart clojure-lsp**). It reloads the namespace you changed, but not the ones that namespace requires, and until the restart it can show "Unable to resolve symbol" on every form.
+
 ## Development
 
 We assume you are using [Calva](https://marketplace.visualstudio.com/items?itemName=betterthantomorrow.calva).
