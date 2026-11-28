@@ -17,7 +17,7 @@
                                   :git/sha "a785be2090991bf99ddc1c8cb4923a7217f6e098"}
         no.cjohansen/replicant {:mvn/version "2026.07.1"}
         io.github.betterthantomorrow/vscode-mcp {:git/url "https://github.com/BetterThanTomorrow/vscode-mcp.git"
-                                                 :git/sha "3551f214d8bcaee677d3081486fd62135bf13e4d"}}
+                                                 :git/sha "f74f990a8e770db7a4be2b4cb9b21573070f62d2"}}
  :aliases {:local-dev {:override-deps {io.github.betterthantomorrow/vscode-mcp {:local/root "../vscode-mcp"}}}
            :lint {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.10.26"}}
                   :replace-paths ["dev/lint"]
