@@ -29,7 +29,7 @@
                             k)]))
 
 (defn set-flare-content-context!
-  "Set the isActive context for a flare slot. Returns `nil` without waiting."
+  "Sets the isActive context for a flare slot. Returns `nil` without waiting."
   [slot has-content?]
   (-> (case slot
         1 (set-context!+ ::joyride.flare.sidebar-1.isActive has-content?)

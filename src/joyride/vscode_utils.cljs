@@ -57,6 +57,11 @@
   (output/append-line-other-err! (str title "\n" (str/join " " (mapv str xs))))
   (show-message-offering-output! vscode/window.showErrorMessage (str/join " " (mapv str xs))))
 
+(defn canceled?
+  "Returns true when `e` is the error VS Code rejects a call with when it cancels it, as it does at shutdown."
+  [e]
+  (= "Canceled" (some-> e .-name)))
+
 (defn extension-path []
   (-> ^js (:extension-context @db/!app-db)
       (.-extensionPath)))

@@ -493,7 +493,7 @@
 
 (defn reveal!
   "Reveals where Joyride's last message went: the Calva Output Destination it was printed to, or
-   Joyride Output, with the held messages written to it."
+   Joyride Output, with the held messages written to it. Returns `nil` without waiting."
   []
   (let [{:reveal/keys [command file]} (route/reveal-target (:output/last-place @db/!app-db))]
     (cond

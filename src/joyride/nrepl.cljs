@@ -11,7 +11,7 @@
    [joyride.repl-utils :as repl-utils :refer [the-sci-ns]]
    [joyride.sci :as jsci]
    [joyride.utils :refer [cljify]]
-   [joyride.vscode-utils :refer [info warn error]]
+   [joyride.vscode-utils :refer [canceled? info warn error]]
    [joyride.who-tracking :as who-tracking]
    [promesa.core :as p]
    [sci.core :as sci]
@@ -289,7 +289,9 @@
    (path/join root-uri ".joyride" ".nrepl-port")))
 
 (defn remove-port-file+
-  "Deletes the nREPL port file under `path`. Resolves when the file is gone, also when it wasn't there."
+  "Deletes the nREPL port file under `path`. Resolves when the file is gone, also when it wasn't there.
+   It uses Node's `fs`, not `workspace.fs`: VS Code cancels the extension host's calls to the main thread
+   while it deactivates extensions, and the port file is on the extension host's machine."
   [^js path]
   (fs/promises.rm (.-fsPath (port-file-uri path)) #js {:force true}))
 
@@ -297,11 +299,13 @@
   (when-contexts/context ::when-contexts/joyride.isNReplServerRunning))
 
 (defn- set-running-context!
-  "Sets the nREPL server's when-context to `running?`. Returns `nil` without waiting."
+  "Sets the nREPL server's when-context to `running?`. Returns `nil` without waiting. A failure is logged,
+   unless VS Code canceled the call, as it does at shutdown."
   [running?]
   (-> (p/do (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning running?))
       (p/catch (fn [e]
-                 (js/console.error "Joyride: Could not set the nREPL server's when-context:" e))))
+                 (when-not (canceled? e)
+                   (js/console.error "Joyride: Could not set the nREPL server's when-context:" e)))))
   nil)
 
 (defn- start-server'+
@@ -369,16 +373,12 @@
       (p/rejected (js/Error. "The nREPL server is already running" {})))))
 
 (defn- clean-up-stopped-server!
-  "Forgets the closed `server`, clears its when-context, removes its port file, and calls `resolve` with it.
-   When clearing the when-context fails, that is logged, and the port file is removed anyway. Calls `reject`
-   when the rest fails. Returns `nil`."
+  "Forgets the closed `server`, starts clearing its when-context, removes its port file, and calls `resolve`
+   with it. Calls `reject` when the rest fails. Returns `nil`."
   [server resolve reject]
   (swap! !db dissoc ::server)
-  (-> (p/do (when-contexts/set-context!+ ::when-contexts/joyride.isNReplServerRunning false))
-      (p/catch (fn [e]
-                 (js/console.error "Joyride: Could not clear the nREPL server's when-context:" e)))
-      (p/then (fn [_]
-                (remove-port-file+ (::root-path @!db))))
+  (set-running-context! false)
+  (-> (remove-port-file+ (::root-path @!db))
       (p/catch (fn [e]
                  (warn "Could not remove the nREPL port file" e)))
       (p/then (fn [_]

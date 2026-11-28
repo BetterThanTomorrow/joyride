@@ -87,7 +87,6 @@
     server-state))
 
 (defn stop!+
-  ([] (stop!+ nil {:lifecycle/silent? true}))
   ([^js context] (stop!+ context {:lifecycle/silent? false}))
   ([^js context stop-options]
    (vscode-mcp/stop!+ (build-lifecycle-config context) stop-options)))

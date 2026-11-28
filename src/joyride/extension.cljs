@@ -156,11 +156,12 @@
   (-> (js/Promise.allSettled [(when-contexts/set-context!+ ::when-contexts/joyride.isActive false)
                               (when (nrepl/server-running?)
                                 (nrepl/stop-server+))
-                              (mcp-server/stop!+)
+                              (mcp-server/stop!+ (db/extension-context) {:lifecycle/silent? true})
                               (clear-disposables!+)])
       (.then (fn [results]
                (doseq [^js result results
-                       :when (= "rejected" (.-status result))]
+                       :when (and (= "rejected" (.-status result))
+                                  (not (utils/canceled? (.-reason result))))]
                  (js/console.error "Joyride: Error while deactivating" (.-reason result)))))))
 
 (defn before [done]
