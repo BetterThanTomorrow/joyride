@@ -1,1 +1,44 @@
-{:lint-as {integration-test.macros/deftest-async clojure.test/deftest}}
+{:lint-as {integration-test.macros/deftest-async clojure.test/deftest}
+
+ :hooks {:analyze-call {cljs.core/defn hooks.promises/check-fn
+                        cljs.core/defn- hooks.promises/check-fn
+                        cljs.core/fn hooks.promises/check-fn
+                        cljs.test/deftest hooks.promises/check-test}}
+
+ :joyride/thenable-methods #{"activate" "appendOutputItems" "applyEdit" "arrayBuffer" "asExternalUri"
+                             "asString" "backupCustomDocument" "clearOutput" "copy" "createSession"
+                             "customRequest" "data" "deserializeWebviewPanel" "edit" "executeCommand"
+                             "executeTask" "fetchTasks" "findFiles" "getCommands"
+                             "getDebugProtocolBreakpoint" "getLanguages" "getSession" "getSessions"
+                             "insertSnippet" "json" "openCustomDocument" "openExternal"
+                             "openNotebookDocument" "openTextDocument" "postMessage" "readText" "redo"
+                             "removeSession" "replaceOutput" "replaceOutputItems" "resolveCustomEditor"
+                             "resolveCustomTextEditor" "resolveWebviewView" "revertCustomDocument"
+                             "save" "saveAll" "saveCustomDocument" "saveCustomDocumentAs"
+                             "setTextDocumentLanguage" "showErrorMessage" "showInformationMessage"
+                             "showInputBox" "showNotebookDocument" "showOpenDialog" "showQuickPick"
+                             "showSaveDialog" "showTextDocument" "showWarningMessage"
+                             "showWorkspaceFolderPick" "startDebugging" "stopDebugging" "store" "text"
+                             "undo" "update" "withPromise" "withProgress" "withScmProgress" "writeText"}
+
+ :joyride/fixed-names #{joyride.extension/before joyride.extension/after}
+
+ :joyride/not-promise-fns #{sci.core/eval-string+}
+
+ :ns-groups [{:pattern "^joyride\\..*" :name joyride-source}]
+
+ :linters {:joyride/missing-await {:level :off}
+           :joyride/await-in-binding {:level :off}
+           :joyride/dropped-promise {:level :off}
+           :joyride/promise-as-test {:level :off}
+           :joyride/promise-fn-passed {:level :off}
+           :joyride/then-in-async {:level :off}
+           :joyride/missing-plus {:level :off}}
+
+ :config-in-ns {joyride-source {:linters {:joyride/missing-await {:level :warning}
+                                          :joyride/await-in-binding {:level :warning}
+                                          :joyride/dropped-promise {:level :off}
+                                          :joyride/promise-as-test {:level :warning}
+                                          :joyride/promise-fn-passed {:level :warning}
+                                          :joyride/then-in-async {:level :warning}
+                                          :joyride/missing-plus {:level :off}}}}}
