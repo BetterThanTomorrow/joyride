@@ -1,8 +1,7 @@
 (ns joyride.when-contexts
   (:require ["vscode" :as vscode]
             [joyride.config :as conf]
-            [joyride.vscode-utils :as vscode-utils]
-            [promesa.core :as p]))
+            [joyride.vscode-utils :as vscode-utils]))
 
 (defonce ^:private !db (atom {:contexts {::joyride.isActive false
                                          ::joyride.isMcpServerRunning false
@@ -75,9 +74,10 @@
   (vscode-utils/path->uri (conf/user-abs-scripts-path) ["user_activate.cljs"])
 
   ;; Test file existence manually
-  (p/let [it-exists? (vscode-utils/path-or-uri-exists?+
-                      (vscode-utils/path->uri (conf/user-abs-scripts-path) ["user_activate.cljs"]))]
-    (def it-exists? it-exists?))
+  (-> (vscode-utils/path-or-uri-exists?+
+       (vscode-utils/path->uri (conf/user-abs-scripts-path) ["user_activate.cljs"]))
+      (.then (fn [it-exists?]
+               (def it-exists? it-exists?))))
 
 ;; Reset all script contexts to false
   (do

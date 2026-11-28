@@ -7,29 +7,27 @@
    [joyride.config :as config]
    [joyride.db :as db]
    [joyride.utils :as utils]
-   [promesa.core :as p]
    [joyride.output :as output]))
 
-(defn path-or-uri-exists?+ [path-or-uri]
-  (-> (p/let [uri (if (= (type "") (type path-or-uri))
-                    (vscode/Uri.file path-or-uri)
-                    path-or-uri)
-              _stat (vscode/workspace.fs.stat uri)])
-      (p/handle
-       (fn [_r, e]
-         (if e
-           false
-           true)))))
+(defn ^:async path-or-uri-exists?+ [path-or-uri]
+  (try
+    (let [uri (if (= (type "") (type path-or-uri))
+                (vscode/Uri.file path-or-uri)
+                path-or-uri)]
+      (await (vscode/workspace.fs.stat uri))
+      true)
+    (catch :default _e
+      false)))
 
-(defn vscode-read-uri+ [^js uri-or-path]
+(defn ^:async vscode-read-uri+ [^js uri-or-path]
   (let [uri (if (string? uri-or-path)
               (vscode/Uri.file uri-or-path)
-              uri-or-path)]
-    (-> (p/let [_ (vscode/workspace.fs.stat uri)
-                data (vscode/workspace.fs.readFile uri)
-                decoder (js/TextDecoder. "utf-8")
-                code (.decode decoder data)]
-          code))))
+              uri-or-path)
+        _ (await (vscode/workspace.fs.stat uri))
+        data (await (vscode/workspace.fs.readFile uri))
+        decoder (js/TextDecoder. "utf-8")
+        code (.decode decoder data)]
+    code))
 
 (defn workspace-root []
   vscode/workspace.rootPath)
@@ -77,10 +75,10 @@
       (.glob glob)
       (.crawl crawl-path)
       (.withPromise)
-      (p/then (fn [files]
-                (->> (utils/cljify files)
-                     (map #(vscode/Uri.file %))
-                     (sort-by #(.-fsPath ^js %)))))))
+      (.then (fn [files]
+               (->> (utils/cljify files)
+                    (map #(vscode/Uri.file %))
+                    (sort-by #(.-fsPath ^js %)))))))
 
 (defn path->uri
   "Creates a VS Code URI by joining a base path with sub-path components"
