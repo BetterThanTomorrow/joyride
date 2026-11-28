@@ -37,8 +37,8 @@
 
  :config-in-ns {joyride-source {:linters {:joyride/missing-await {:level :warning}
                                           :joyride/await-in-binding {:level :warning}
-                                          :joyride/dropped-promise {:level :off}
+                                          :joyride/dropped-promise {:level :warning}
                                           :joyride/promise-as-test {:level :warning}
                                           :joyride/promise-fn-passed {:level :warning}
                                           :joyride/then-in-async {:level :warning}
-                                          :joyride/missing-plus {:level :off}}}}}
+                                          :joyride/missing-plus {:level :warning}}}}}
