@@ -79,20 +79,26 @@
         "A closed session is forgotten")))
 
 (deftest eval-runs-in-the-requested-ns
-  (let [!responses (atom [])
+  (let [print-fn @sci/print-fn
+        print-err-fn @sci/print-err-fn
+        !responses (atom [])
         eval! (fn [request]
                 (reset! !responses [])
                 (nrepl/handle-eval (merge {:op :eval :sci-ctx (store/get-ctx)} request)
                                    (fn [_ response] (swap! !responses conj response)))
                 (some #(get % "value") @!responses))]
-    (jsci/eval-string "(ns joyride-host-tests.nrepl-ns) (def y 43)")
-    (jsci/eval-string "(in-ns 'user)")
-    (is (= "[43 \"joyride-host-tests.nrepl-ns\"]"
-           (eval! {:code "[y (str *ns*)]" :ns "joyride-host-tests.nrepl-ns"}))
-        "An evaluation runs in the namespace the request names, not the last one used")
-    (is (= "\"joyride-host-tests.nrepl-ns\""
-           (eval! {:code "(str *ns*)"}))
-        "Without a namespace, an evaluation runs in the last one used")))
+    (try
+      (jsci/eval-string "(ns joyride-host-tests.nrepl-ns) (def y 43)")
+      (jsci/eval-string "(in-ns 'user)")
+      (is (= "[43 \"joyride-host-tests.nrepl-ns\"]"
+             (eval! {:code "[y (str *ns*)]" :ns "joyride-host-tests.nrepl-ns"}))
+          "An evaluation runs in the namespace the request names, not the last one used")
+      (is (= "\"joyride-host-tests.nrepl-ns\""
+             (eval! {:code "(str *ns*)"}))
+          "Without a namespace, an evaluation runs in the last one used")
+      (finally
+        (sci/alter-var-root sci/print-fn (constantly print-fn))
+        (sci/alter-var-root sci/print-err-fn (constantly print-err-fn))))))
 
 (defn- stop-stand-in-server+
   "Stops a stand-in nREPL server, whose port file is under `root`, while setting a when-context rejects.
