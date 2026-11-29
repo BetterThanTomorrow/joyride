@@ -4,6 +4,7 @@
    Extension Development Host REPL with `(cljs.test/run-tests 'joyride.extension-host-tests)`."
   (:require [cljs.test :refer [async deftest is use-fixtures]]
             [clojure.string :as str]
+            [joyride.db :as db]
             [joyride.extension :as extension]
             [joyride.integrations.calva :as calva]
             [joyride.output :as output]
@@ -111,3 +112,37 @@
                      "A promise's echo keeps its closing > with the value")))
         (.catch (fn [e] (is (nil? e) "The evaluations settle")))
         (.finally done))))
+
+(deftest promesa-promise-echo
+  (async done
+    (-> (terminal-lines+ ["(do (require '[promesa.core :as p]) (p/let [x 41] (inc x)))"])
+        (.then (fn [lines]
+                 (is (= ["#<Promise 42>"] lines)
+                     "A promesa promise echoes the value it settles to")
+                 (run-code-err-lines+ "(promesa.core/rejected (js/Error. \"promesa boom\"))")))
+        (.then (fn [err-lines]
+                 (is (= ["promesa boom"] err-lines)
+                     "A promesa promise's rejection is echoed once")))
+        (.catch (fn [e] (is (nil? e) "The evaluations settle")))
+        (.finally done))))
+
+(deftest reload-hook-done-when-a-dispose-throws
+  (async done
+    (let [disposables (:disposables @db/!app-db)
+          console-error (js/Object.getOwnPropertyDescriptor js/console "error")
+          !logged (atom [])]
+      (swap! db/!app-db assoc :disposables [#js {:dispose #(throw (js/Error. "dispose failed"))}])
+      (js/Object.defineProperty js/console "error" #js {:value (fn [& args] (swap! !logged conj (str/join " " args)))
+                                                        :configurable true
+                                                        :writable true})
+      (-> (js/Promise.race [(js/Promise. (fn [resolve] (extension/before #(resolve :done))))
+                            (js/Promise. (fn [resolve] (js/setTimeout #(resolve :hanging) 1000)))])
+          (.then (fn [outcome]
+                   (is (= :done outcome)
+                       "The hook calls done when a disposable throws")
+                   (is (some #(str/includes? % "dispose failed") @!logged)
+                       "The failure is logged")))
+          (.finally (fn []
+                      (js/Object.defineProperty js/console "error" console-error)
+                      (swap! db/!app-db assoc :disposables disposables)
+                      (done)))))))

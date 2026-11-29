@@ -168,7 +168,10 @@
 (defn before [done]
   (js/console.log "shadow-cljs before reloading joyride")
   (-> (clear-disposables!+)
-      (.then done)))
+      (.catch (fn [e]
+                (js/console.error "Joyride: Could not clear the disposables before reloading:" e)))
+      (.then (fn [_]
+               (done)))))
 
 (defn after []
   (info "shadow-cljs reloaded Joyride")
