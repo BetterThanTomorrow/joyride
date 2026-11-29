@@ -34,7 +34,7 @@ Execute ClojureScript in VS Code's Extension Host. **"Use the REPL" means this t
 **Parameters:**
 
 - `code` — ClojureScript to evaluate
-- `who` — stable kebab-case slug identifying you as an evaluator (e.g. `joyride-helper`)
+- `who` — stable kebab-case slug identifying you as an evaluator (e.g. `joyride-helper`). When you run a script with `joyride.runUserScript` or `joyride.runWorkspaceScript`, pass the same `who` as the command's second argument. Without it, the run is credited to `joyride-user`, as if the person ran it.
 - `namespace` — target namespace (defaults to `user`). When showing code to the user, prepend `(in-ns 'namespace)` in the code block
 - `awaitResult` — whether to wait for async resolution
 
