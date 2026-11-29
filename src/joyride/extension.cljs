@@ -23,9 +23,14 @@
     (swap! db/!app-db update :disposables conj disposable)
     (.push (.-subscriptions context) disposable)))
 
-(defn- ^:async clear-disposables!+ []
+(defn- ^:async clear-disposables!+
+  "Disposes every disposable Joyride holds, in turn, and empties the list. A dispose that throws is logged, and the rest are still disposed."
+  []
   (doseq [^js disposable (:disposables @db/!app-db)]
-    (await (.dispose disposable)))
+    (try
+      (await (.dispose disposable))
+      (catch :default e
+        (js/console.error "Joyride: Could not dispose:" e))))
   (swap! db/!app-db assoc :disposables []))
 
 (defn ^:async run-code+
