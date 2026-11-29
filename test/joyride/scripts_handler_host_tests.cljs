@@ -88,7 +88,9 @@
 (def ^:private failing-scripts
   [["throw_string.cljs" "(throw \"a string\")" "a string"]
    ["reject.cljs" "(js/Promise.reject (js/Error. \"later\"))" "later"]
-   ["reject_message_42.cljs" "(js/Promise.reject #js {:message 42})" "#js {:message 42}"]])
+   ["reject_message_42.cljs" "(js/Promise.reject #js {:message 42})" "#js {:message 42}"]
+   ["thenable.cljs" "#js {:then (fn [_ reject] (reject (js/Error. \"thenable\")))}" "thenable"]
+   ["p_let.cljs" "(do (require '[promesa.core :as p]) (p/let [_ 1] (throw (js/Error. \"p/let\"))))" "p/let"]])
 
 (deftest script-failure-printed-once
   (async done
@@ -104,19 +106,6 @@
                                               (str script-name " prints its error once, then the script that failed")))))))
                   (js/Promise.resolve nil)
                   failing-scripts)
-          (.finally (fn []
-                      (fs/rmSync base-path #js {:recursive true})
-                      (done)))))))
-
-(deftest rejecting-thenable-failure-has-its-message
-  (async done
-    (let [base-path (write-scripts! {"thenable.cljs" "#js {:then (fn [_ reject] (reject (js/Error. \"thenable\")))}"})]
-      (-> (run-script-reports+ base-path "thenable.cljs" js/undefined)
-          (.then (fn [reports]
-                   (is (= ["Run Test Script Failed: thenable.cljs thenable"
-                           "Run Test Script error"]
-                          reports)
-                       "A rejecting thenable that isn't a native promise isn't echoed, so the Failed line carries its error")))
           (.finally (fn []
                       (fs/rmSync base-path #js {:recursive true})
                       (done)))))))

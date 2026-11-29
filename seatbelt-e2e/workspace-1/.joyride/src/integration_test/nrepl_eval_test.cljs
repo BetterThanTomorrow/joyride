@@ -133,3 +133,16 @@
           "A rejection with an empty string sends an empty err line")
       (is (= "" (from-nrepl-messages rejected "ex"))
           "A rejection with an empty string has empty error text"))))
+
+(deftest-async promesa-let-results
+  (testing "nREPL waits for a script's own p/let"
+    (p/let [resolved (send+ {:op "eval"
+                             :code "(do (require '[promesa.core :as p]) (p/let [x 41] (inc x)))"})
+            rejected (send+ {:op "eval"
+                             :code "(do (require '[promesa.core :as p]) (p/let [_ 1] (throw (js/Error. \"p/let boom\"))))"})]
+      (is (= "#<Promise 42>" (from-nrepl-messages resolved "value"))
+          "A p/let that resolves shows the value it settled to")
+      (is (= "" (from-nrepl-messages rejected "value"))
+          "A p/let that rejects sends no value")
+      (is (re-find #"p/let boom" (from-nrepl-messages rejected "ex"))
+          "A p/let that rejects shows its error"))))

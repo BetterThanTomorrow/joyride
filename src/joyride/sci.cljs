@@ -282,13 +282,18 @@
     (catch :default _
       {})))
 
+(defn thenable?
+  "True when `x` has a `then` function, as a native promise and promesa's own promise both have."
+  [x]
+  (fn? (some-> x .-then)))
+
 (defn- echo-result!
-  "Appends `res` to Joyride's output, with the output `context`. A promise is appended when it settles,
+  "Appends `res` to Joyride's output, with the output `context`. A thenable is appended when it settles,
    as `#<Promise …>` within the `joyride.lm` result limits, or as its rejection. Returns `nil` without waiting."
   [res context]
   (let [{:keys [fallback-length fallback-level] :as opts} (print-fallback-opts)]
-    (if (instance? js/Promise res)
-      (-> res
+    (if (thenable? res)
+      (-> (js/Promise.resolve res)
           (.then (fn [v]
                    (output/append-promise-result! (printing/value->str v (assoc opts
                                                                                 :print-length fallback-length

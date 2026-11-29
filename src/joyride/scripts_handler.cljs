@@ -127,24 +127,17 @@
 
 (defn- eval-script+
   "Evaluates the script's `code` as the invoked script `abs-path`, as `who`, and resolves to its result. A failure is
-   reported under `title`, with its error only when the evaluation's echo didn't show it: when the script
-   ended in a thenable that isn't a native promise."
+   reported under `title`, without its error, which the evaluation's echo shows."
   [title script-path who {:script/keys [abs-path code]}]
   (swap! db/!app-db assoc :invoked-script abs-path)
   (when-not (= "joyride" who)
     (who-tracking/record-evaluation! who))
-  (let [!result (volatile! nil)]
-    (-> (js/Promise. (fn [resolve]
-                       (resolve (vreset! !result (sci/with-bindings {sci/file abs-path}
-                                                   (jsci/eval-string code @jsci/!last-ns {:output/who who}))))))
-        (.finally #(swap! db/!app-db assoc :invoked-script nil))
-        (.catch (fn [error]
-                  (let [result @!result]
-                    (report-script-error! title script-path
-                                          (when (and (some? result)
-                                                     (not (instance? js/Promise result)))
-                                            (printing/error-message error))
-                                          who)))))))
+  (-> (js/Promise. (fn [resolve]
+                     (resolve (sci/with-bindings {sci/file abs-path}
+                                (jsci/eval-string code @jsci/!last-ns {:output/who who})))))
+      (.finally #(swap! db/!app-db assoc :invoked-script nil))
+      (.catch (fn [_error]
+                (report-script-error! title script-path nil who)))))
 
 (defn run-script+
   "Runs a script picked from `menu-conf+`, or the script at `script-path`, as `who`, by default `joyride-user`."

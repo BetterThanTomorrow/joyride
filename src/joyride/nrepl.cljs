@@ -155,10 +155,10 @@
                                                               formatted)
                                                     "ns" (str @sci/ns)}))
                                 (send-fn request {"status" ["done"]}))]
-             (if (instance? js/Promise v)
+             (if (jsci/thenable? v)
                (do
                  (vreset! !pending-promise? true)
-                 (-> v
+                 (-> (js/Promise.resolve v)
                      (.then (fn [resolved]
                               (send-result! resolved true)))
                      (.catch (fn [rejected]

@@ -211,11 +211,11 @@
                        "A promesa promise that isn't awaited gets the not awaited message")
                    (js/Promise. (fn [resolve] (js/setTimeout resolve 50)))))
           (.then (fn []
-                   (is (= ["late promesa"]
+                   (is (= ["late promesa\n"]
                           (->> @logged
                                (filter #(= "evaluationErrorOutput" (:category %)))
                                (map :text)))
-                       "Its late rejection reaches Calva once, though the echo doesn't follow a promesa promise")))
+                       "Its late rejection reaches Calva once, through the echo")))
           (.catch (fn [e] (is (nil? e) "The evaluation resolves to a result")))
           (.finally (fn []
                       (undo!)
@@ -266,7 +266,7 @@
                                              (= "#<Promise 1>" (:text %))))
                                (map :text)))
                        "An awaited promesa promise's value reaches Calva once")
-                   (is (= ["awaited promesa"]
+                   (is (= ["awaited promesa\n"]
                           (->> @logged
                                (filter #(= "evaluationErrorOutput" (:category %)))
                                (map :text)))

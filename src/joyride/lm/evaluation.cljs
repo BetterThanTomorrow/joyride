@@ -84,11 +84,6 @@
           (catch js/Error _
             @joyride-sci/!last-ns))))))
 
-(defn- thenable?
-  "True when `x` has a `then` function, as a native promise and a promesa promise both have."
-  [x]
-  (fn? (some-> x .-then)))
-
 (defn- eval-in-ns
   "Evaluates `code`, starting in the namespace named `ns`, echoing with the output `context`. Returns
    the `:value`, and the name of the namespace the evaluation ended in as `:ns`."
@@ -126,22 +121,14 @@
              :stderr @err}
       (seq other-whos) (assoc "otherWhosSinceLast" other-whos))))
 
-(defn- unechoed-thenable?
-  "True when `x` is a thenable that isn't a native promise, which the echo doesn't follow."
-  [x]
-  (and (thenable? x)
-       (not (instance? js/Promise x))))
-
 (defn- awaited-outcome+
   "Evaluates `code` with the output `context` and resolves to the evaluation's outcome, with a promise result awaited,
-   with how much the `capture` held when `eval-string` returned, as `:echoed-out` and `:echoed-err`, and
-   whether the echo missed how the result settled, as `:unechoed-settle?`.
+   and with how much the `capture` held when `eval-string` returned, as `:echoed-out` and `:echoed-err`.
    Native promise calls keep a rejection with `nil` a rejection, which promesa turns into a resolution."
   [{:keys [code ns who]} context {:capture/keys [out err]}]
   (let [!evaluation (volatile! {:ns ns})
         echo-facts (fn []
-                     (-> (select-keys @!evaluation [:echoed-out :echoed-err])
-                         (assoc :unechoed-settle? (unechoed-thenable? (:value @!evaluation)))))]
+                     (select-keys @!evaluation [:echoed-out :echoed-err]))]
     (.then (js/Promise. (fn [resolve]
                           (resolve (:value (vreset! !evaluation (assoc (eval-in-ns code ns context)
                                                                        :echoed-out (count @out)
@@ -149,7 +136,7 @@
            (fn [v]
              (merge (echo-facts)
                     {:result v
-                     :promise? (thenable? (:value @!evaluation))
+                     :promise? (joyride-sci/thenable? (:value @!evaluation))
                      :wait-for-promise? true
                      :who who
                      :ns (:ns @!evaluation)}))
@@ -158,20 +145,15 @@
                     {:error (printing/error-message e) :who who :ns (:ns @!evaluation)})))))
 
 (defn- log-unechoed-output!
-  "Hands what the echo of an awaited evaluation didn't see to Calva's output subscribers, with the
-   evaluation's output `context`: what it printed after `eval-string` returned, and how a thenable that
-   isn't a native promise settled."
-  [{:keys [echoed-out echoed-err unechoed-settle? result error] :as outcome} {:capture/keys [out err]} context]
+  "Hands what an awaited evaluation printed after `eval-string` returned, which its echo didn't see, to
+   Calva's output subscribers, with the evaluation's output `context`."
+  [{:keys [echoed-out echoed-err]} {:capture/keys [out err]} context]
   (output/log-for-subscribers! :output.category/evaluation-output
                                (subs @out (or echoed-out (count @out)))
                                context)
   (output/log-for-subscribers! :output.category/evaluation-error-output
                                (subs @err (or echoed-err (count @err)))
-                               context)
-  (when unechoed-settle?
-    (if error
-      (output/log-for-subscribers! :output.category/evaluation-error-output error context)
-      (output/log-for-subscribers! :output.category/evaluation-results (result-str result outcome) context))))
+                               context))
 
 (defn- execute-awaited+ [input capture {:evaluation/keys [context end!]}]
   (-> (awaited-outcome+ input context capture)
@@ -182,25 +164,10 @@
                   (end-capture! capture)
                   (end!)))))
 
-(defn- log-unechoed-rejection!
-  "Hands the rejection of `value`, when it is a thenable the echo doesn't follow, to Calva's output
-   subscribers, with the evaluation's output `context`. Returns `nil` without waiting."
-  [value context]
-  (when (unechoed-thenable? value)
-    (-> (js/Promise.resolve value)
-        (.catch (fn [e]
-                  (output/log-for-subscribers! :output.category/evaluation-error-output
-                                               (printing/error-message e)
-                                               context)))
-        (.catch (fn [e]
-                  (js/console.error "Joyride: Could not log the evaluation's rejection:" e)))))
-  nil)
-
 (defn- execute-sync [{:keys [code ns who]} capture {:evaluation/keys [context end!]}]
   (try
     (let [{:keys [value] result-ns :ns} (eval-in-ns code ns context)]
-      (log-unechoed-rejection! value context)
-      (make-result {:result value :promise? (thenable? value) :who who :ns result-ns} capture))
+      (make-result {:result value :promise? (joyride-sci/thenable? value) :who who :ns result-ns} capture))
     (catch :default e
       (make-result {:error (printing/error-message e) :who who :ns ns} capture))
     (finally
