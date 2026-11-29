@@ -47,6 +47,9 @@ jobs:
             wget -nc https://download.clojure.org/install/linux-install-1.10.3.943.sh
             chmod +x linux-install-1.10.3.943.sh
             sudo ./linux-install-1.10.3.943.sh
+      - restore_cache:
+          name: Restore Clojure dependencies
+          key: clojure-deps-{{ checksum "deps.edn" }}
       - run:
           name: Install CLJS dependencies
           command: npx shadow-cljs classpath
@@ -107,10 +110,9 @@ jobs:
             cp -r dist /tmp/build
             cp  package.json /tmp/build
       - save_cache:
-          name: Save dependencies
-          key: npm-{{ checksum "package.json" }}-cljs-{{ checksum "deps.edn" }}
+          name: Save Clojure dependencies
+          key: clojure-deps-{{ checksum "deps.edn" }}
           paths:
-            - ./node_modules
             - ~/.m2
       - store_artifacts:
           path: /tmp/artifacts
@@ -134,6 +136,9 @@ jobs:
       - restore_cache:
           name: Restore dependencies
           key: npm-{{ checksum "package.json" }}-cljs-{{ checksum "deps.edn" }}
+      - restore_cache:
+          name: Restore Clojure dependencies
+          key: clojure-deps-{{ checksum "deps.edn" }}
       - run:
           name: Compile and run unit tests
           command: npx shadow-cljs compile :test-compile && node out/extension-tests.js
