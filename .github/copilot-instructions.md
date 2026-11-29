@@ -21,6 +21,10 @@ The "Watch" task (`shadow-cljs watch :extension :test-watch`) runs continuously,
 
 When adding or modifying functionality, look for opportunities to add unit tests for pure logic. Unit tests run in Node.js via shadow-cljs and cannot require `vscode` — factor code so that pure logic lives in namespaces free of VS Code dependencies. Strive to make code more pure and testable. Test files go in `test/` mirroring the `src/` structure (e.g., `src/joyride/foo.cljs` → `test/joyride/foo_test.cljs`). The watcher picks up new test namespaces automatically.
 
+## Lint and Code Health
+
+`clojure -M:lint` must stay clean: CI fails on any finding, and the promise checks in it follow the async rules in the [source conventions](instructions/joyride-source-conventions.instructions.md). When CodeScene's MCP tools are available, check the Code Health of the files you change, and leave it no lower than you found it.
+
 ## State Inspection Safety
 
 - `@db/!app-db` — always `dissoc :extension-context` before inspecting (circular references)
