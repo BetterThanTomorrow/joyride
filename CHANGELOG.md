@@ -4,6 +4,14 @@ Changes to Joyride
 
 ## [Unreleased]
 
+- `joyride.core/slurp`, `joyride.core/load-file`, `joyride.flare/flare!+` and the extension API's `startNReplServer` return native promises
+- The REPL and Joyride Output show what a promesa promise resolves to
+- Fix: `joyride.core/load-file` resolves to `nil` when the loaded file ends in a promise that rejects with `nil`
+- Fix: `joyride.flare/flare!+` returns before its panel exists
+- Fix: Closing or reloading a window leaves Joyride's nREPL and MCP servers running and the nREPL port file behind
+- Fix: Commands that show an error notification don't finish until the notification is dismissed
+- Fix: An internal failure in an agent evaluation rejects the tool call instead of giving an error result
+
 ## [0.0.92] - 2026-11-27
 
 - Fix: The nREPL server ignores the namespace a client evaluates in, and evaluates in whatever namespace the previous evaluation ended in
