@@ -4,6 +4,8 @@ Changes to Joyride
 
 ## [Unreleased]
 
+## [0.0.93] - 2026-11-29
+
 - `joyride.core/slurp`, `joyride.core/load-file`, `joyride.flare/flare!+` and the extension API's `startNReplServer` return native promises
 - The REPL and Joyride Output show what a promesa promise resolves to
 - Fix: `joyride.core/load-file` resolves to `nil` when the loaded file ends in a promise that rejects with `nil`
