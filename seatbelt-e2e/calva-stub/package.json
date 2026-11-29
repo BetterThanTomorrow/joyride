@@ -1,0 +1,15 @@
+{
+  "name": "calva",
+  "displayName": "Calva stub for Joyride's integration tests",
+  "description": "Stands in for Calva's repl.log() API, recording what Joyride logs to it",
+  "publisher": "betterthantomorrow",
+  "version": "2.0.613",
+  "private": true,
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js"
+}

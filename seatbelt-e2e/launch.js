@@ -79,7 +79,15 @@ function profileArgsForEditor(vscodeExecutablePath, args) {
   );
 }
 
-async function main(joyrideVSIXPathOrLabel, testWorkspace, vscodeExecutable) {
+// The Calva stub stands in for Calva, so the tests reach Joyride's output to Calva
+const calvaStubPath = path.resolve(__dirname, "calva-stub");
+
+async function main(
+  joyrideVSIXPathOrLabel,
+  testWorkspace,
+  vscodeExecutable,
+  joyrideExtensionPath
+) {
   try {
     const extensionTestsPath = path.resolve(__dirname, "runTests");
     const vscodeExecutablePath = vscodeExecutable
@@ -115,10 +123,11 @@ async function main(joyrideVSIXPathOrLabel, testWorkspace, vscodeExecutable) {
       extensionTestsPath,
       // With an editor of our own choosing, its directories go to the test run too
       launchArgs: [testWorkspace, ...(vscodeExecutable ? args : [])],
+      extensionDevelopmentPath:
+        joyrideVSIXPathOrLabel === "extension-development"
+          ? [joyrideExtensionPath, calvaStubPath]
+          : [calvaStubPath],
     };
-    if (joyrideVSIXPathOrLabel === "extension-development") {
-      runOptions.extensionDevelopmentPath = path.resolve(__dirname, "..");
-    }
     await runTests(runOptions)
       .then((_result) => {
         console.info("Tests finished");
@@ -157,17 +166,25 @@ if (!args.local) {
 const joyrideVSIX = args["joyride-vsix"]
   ? args["joyride-vsix"]
   : "extension-development";
+// The Joyride extension folder to test, by default this checkout, with out/ from the watch
+const joyrideExtensionPath = args["extension-path"]
+  ? path.resolve(args["extension-path"])
+  : path.resolve(__dirname, "..");
 const testWorkspace = args["test-workspace"]
   ? path.resolve(args["test-workspace"])
   : path.resolve(__dirname, "..", "seatbelt-e2e", "workspace-1");
 console.info(
-  `Using:\n  Joyride: ${joyrideVSIX}\n  Test workspace: ${testWorkspace}\n  Editor: ${
+  `Using:\n  Joyride: ${
+    joyrideVSIX === "extension-development" ? joyrideExtensionPath : joyrideVSIX
+  }\n  Test workspace: ${testWorkspace}\n  Editor: ${
     vscodeExecutable || "VS Code Insiders, downloaded"
   }`
 );
 
 void init()
-  .then(() => main(joyrideVSIX, testWorkspace, vscodeExecutable))
+  .then(() =>
+    main(joyrideVSIX, testWorkspace, vscodeExecutable, joyrideExtensionPath)
+  )
   .catch((error) => {
     console.error("Failed to initialize test running environment:", error);
     process.exit(1);

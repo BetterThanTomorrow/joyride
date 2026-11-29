@@ -11,6 +11,7 @@ Changes to Joyride
 - Fix: Closing or reloading a window leaves Joyride's nREPL and MCP servers running and the nREPL port file behind
 - Fix: Commands that show an error notification don't finish until the notification is dismissed
 - Fix: An internal failure in an agent evaluation rejects the tool call instead of giving an error result
+- Fix: Output goes to Joyride Output instead of being logged by Calva, regardless of setting
 
 ## [0.0.92] - 2026-11-27
 

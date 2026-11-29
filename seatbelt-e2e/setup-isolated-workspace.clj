@@ -27,6 +27,8 @@
   (doseq [file ["launch.js" "runTests.js"]]
     (fs/copy (fs/path seatbelt-e2e-dir file)
              (fs/path temp-runner file)))
+  (fs/copy-tree (fs/path seatbelt-e2e-dir "calva-stub")
+                (fs/path temp-runner "calva-stub"))
 
   (spit (str (fs/path temp-runner "package.json"))
         "{\"dependencies\": {\"@vscode/test-electron\": \"^2.4.1\", \"minimist\": \"^1.2.8\"}}")

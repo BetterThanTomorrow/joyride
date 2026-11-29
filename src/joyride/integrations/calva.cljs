@@ -18,11 +18,13 @@
 
 (defn repl-api
   "Returns the `repl` API of the Calva `extension` when it is active, otherwise `nil`.
-   Reads the exports only then, since VS Code throws when they are read before."
+   Reads the exports only then, since VS Code throws when they are read before. Each object read
+   from gets a `^js` local of its own: an untagged `some->` step lets the release build rename `v1`."
   [^js extension]
   (when (= :active (state-of extension))
-    (when-let [^js v1 (some-> extension .-exports .-v1)]
-      (.-repl v1))))
+    (when-let [^js exports (.-exports extension)]
+      (when-let [^js v1 (.-v1 exports)]
+        (.-repl v1)))))
 
 (defn state
   "Returns the state of Calva in this window, as `state-of` does."

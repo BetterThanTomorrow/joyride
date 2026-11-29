@@ -12,6 +12,10 @@
   {:doc "Lint src and test, and check the lint fixtures"
    :task (shell "clojure -M:lint")}
 
+  integration-test-release
+  {:doc "Usage: bb integration-test-release [--local ...]. Runs the integration tests against a release build, built in .tmp/release-extension"
+   :task (t/integration-test-release! *command-line-args*)}
+
   package-pre-release
   {:doc "Usage: bb package-pre-release [<slug>] [--dry]"
    :task (t/package-pre-release!
