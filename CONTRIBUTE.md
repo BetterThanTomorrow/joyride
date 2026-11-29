@@ -48,13 +48,15 @@ To run the tests on your own machine instead, add `--local`: `npm run integratio
 
 To run the tests in another VS Code-like editor, such as Cursor, give its executable with `--vscode-executable`, together with `--local`: `npm run integration-test -- --local --vscode-executable /Applications/Cursor.app/Contents/MacOS/Cursor`. The editor gets extensions and user data directories of its own, so the runs don't share them with VS Code Insiders. On this machine, the test `wrapper-fails-outside-every-window` fails when an editor window is open on the Joyride repo, since the wrapper then finds that window.
 
+Some tests need the running extension and live in `test/joyride/*_host_tests.cljs`. Run them from the REPL connected to the [development](#development) extension host, with `(cljs.test/run-tests 'joyride.nrepl-host-tests)` and the like. They're async, so their results come after `run-tests` has returned, and don't show up as REPL output. To read them, collect them with `cljs.test/report` methods of your own. After a hot reload of the code they test, require the test namespaces again with `:reload`.
+
 You can also run tests from the [development](#development) extension host. However, the test suite is designed to run with a special environment, to give it control over the user script content. This environment is set as part of the test run when run from the command line. If you run the tests from the REPL, some of them might not work, and _some of them might even mess with your user scripts content_. It's our recommendation to only run specific tests from the REPL and to use the command line for the full suite.
 
 ## Lint
 
 `clojure -M:lint` (or `bb lint`) lints `src` and `test`, and CI runs it too. It fails on any finding, info level included, so keep it clean.
 
-Besides clj-kondo's own linters, a hook in `.clj-kondo/hooks/promises.clj` checks how the source handles promises: a missing `await`, a dropped promise, a fn that returns a promise without its `+`, and a few more. The [source conventions](.github/instructions/joyride-source-conventions.instructions.md) say what it expects. Each check has a fixture in `dev/lint/fixtures`, and `clojure -M:lint` checks those too. Calva shows the hook's findings as you type.
+Besides clj-kondo's own linters, a hook in `.clj-kondo/hooks/promises.clj` checks how the source handles promises: a missing `await`, a dropped promise, a fn that returns a promise without its `+`, and a few more. The [source conventions](.github/instructions/joyride-source-conventions.instructions.md) say what it expects. Each check has a fixture in `dev/lint/fixtures`, and `clojure -M:lint` checks those too. A fixture is named after its finding type (`missing_await.cljs` for `:joyride/missing-await`), and ends each line that should be reported with `; R`. A new check needs its fixture, and its level in `.clj-kondo/config.edn`: off at the top level and on in the `joyride-source` group, so Joyride scripts aren't checked. Calva shows the hook's findings as you type.
 
 NB: After you change the hook, restart clojure-lsp (**Calva: Restart clojure-lsp**). It reloads the namespace you changed, but not the ones that namespace requires, and until the restart it can show "Unable to resolve symbol" on every form.
 

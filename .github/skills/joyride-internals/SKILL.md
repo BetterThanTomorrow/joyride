@@ -117,17 +117,27 @@ Subsystem contracts, state architecture, and temporal sequences for the Joyride 
 
 ```
 λ activation_sequence.
-  1_shadow_cljs_entry: extension.activate called | exports(activate)
+  1_shadow_cljs_entry: extension.activate called | exports(activate ∧ deactivate)
   2_init_app_db: reset(!app-db) | store(extension-context ∧ output-channel)
   3_register_commands: vscode.commands.registerCommand | push_disposables
   4_set_when_contexts: joyride.isActive → true | enables_keybindings
   5_init_output: create_terminal_output | theme_colors_resolved
   6_init_nrepl: setup_server_infrastructure | ¬start_yet
   7_init_sci: configure_interpreter | namespaces ∧ classes ∧ load-fn
-  8_run_activation_scripts: user_activate.cljs → workspace_activate.cljs | sequential
+  8_run_activation_scripts: async init chain, started by activate ∧ caught | activate returns api at once
+                            | user_activate.cljs → workspace_activate.cljs → ready line | sequential
+                            | :joyride/starting? cleared either way
   9_ready: extension_fully_active | commands_available | repl_connectable
   | skip(7) → no_eval_capability | scripts_fail
   | skip(8) → user_customizations_not_applied | workspace_not_configured
+
+λ deactivation_sequence.
+  1_vscode_calls: extension.deactivate | window_close ∨ reload ∨ disable
+  2_steps_together: isActive → false ∧ stop_nrepl ∧ stop_mcp(extension-context, silent) ∧ clear-disposables!+
+                  | Promise.allSettled | each rejection logged
+  3_nrepl_port_file: removed with Node fs | ¬workspace.fs
+  | VS Code cancels the extension host's main-thread calls while it deactivates (workspace.fs, executeCommand)
+  | cleanup that must happen → Node APIs | cancellation errors (name "Canceled") → not logged
 
 λ script_execution_sequence.
   1_resolve_script: path_resolution(workspace/src → workspace/scripts → user/src → user/scripts)
